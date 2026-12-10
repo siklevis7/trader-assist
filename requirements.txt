@@ -1,0 +1,10 @@
+numpy
+pandas
+openpyxl
+MetaTrader5
+scikit-learn
+PySide6
+tzdata
+yfinance
+pytest
+pyinstaller
