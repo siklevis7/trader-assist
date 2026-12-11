@@ -280,6 +280,16 @@ class Job(QObject):
         self.thread.wait(5000)
         Job._alive.discard(self)
 
+    @classmethod
+    def stop_all(cls, wait_ms: int = 8000) -> None:
+        """Called when the app closes: let running background work finish (or stop it) so nothing crashes."""
+        for job in list(cls._alive):
+            job.thread.quit()
+            if not job.thread.wait(wait_ms):
+                job.thread.terminate()
+                job.thread.wait(2000)
+            cls._alive.discard(job)
+
 
 def button(text: str, kind: str = "plainButton") -> QPushButton:
     b = QPushButton(text)

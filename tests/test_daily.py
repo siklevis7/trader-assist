@@ -233,23 +233,43 @@ def test_verdicts_pool_markets():
     assert all(v.markets <= 1 for v in rep.verdicts)
 
 
-def test_app_window_pages_open(tmp_path, monkeypatch):
-    """Every page of the one app window can be built and shown without MT5 or a network connection."""
-    import os
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
-    from traderassist.config import Settings
-    from traderassist.daily import data as d
-    from traderassist.ui import app_state, common
-    monkeypatch.setattr(d, "data_dir", lambda: tmp_path)
-    monkeypatch.setattr(common, "app_dir", lambda: tmp_path)
-    monkeypatch.setattr(app_state.AppState, "refresh", lambda self, force=False: False)
-    app = QApplication.instance() or QApplication([])
-    from traderassist.ui.app_window import PAGES, AppWindow
-    w = AppWindow(Settings())
-    for key, _, _ in PAGES:
-        if key != "mt5":
-            w.show_page(key)
-            app.processEvents()
-    w.timer.stop()
-    w.deleteLater()
+WINDOW_SCRIPT = r"""
+import os, sys
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+tmp = sys.argv[1]
+from pathlib import Path
+from traderassist.daily import data as d
+from traderassist.ui import app_state, common
+d.data_dir = lambda: Path(tmp)
+common.app_dir = lambda: Path(tmp)
+app_state.AppState.refresh = lambda self, force=False: False
+from PySide6.QtWidgets import QApplication
+from traderassist.config import Settings
+app = QApplication([])
+from traderassist.ui.app_window import PAGES, AppWindow
+w = AppWindow(Settings())
+for key, _, _ in PAGES:
+    if key != "mt5":
+        w.show_page(key)
+        app.processEvents()
+w.close()                    # waits for background work (e.g. the Markets page loading prices)
+app.processEvents()
+print("PAGES OK", flush=True)
+w.deleteLater()              # shut Qt down in order (a hard exit can crash its display plugin)
+app.processEvents()
+del w
+if hasattr(app, "shutdown"):
+    app.shutdown()
+del app
+"""
+
+
+def test_app_window_pages_open(tmp_path):
+    """Every page of the one app window can be built and shown without MT5 or a network connection.
+
+    Runs in its own process so a Qt window never outlives the test session."""
+    import subprocess
+    import sys
+    r = subprocess.run([sys.executable, "-c", WINDOW_SCRIPT, str(tmp_path)], capture_output=True, text=True,
+                       timeout=180)
+    assert r.returncode == 0 and "PAGES OK" in r.stdout, r.stderr[-2000:]

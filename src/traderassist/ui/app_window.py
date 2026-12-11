@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBo
 from .. import APP_NAME, __version__
 from ..config import save_settings
 from .app_state import AppState
-from .common import STYLE, Prefs
+from .common import STYLE, Job, Prefs
 from .pages.help_page import HelpPage
 from .pages.home import HomePage
 from .pages.markets_page import MarketsPage
@@ -189,6 +189,8 @@ class AppWindow(QMainWindow):
             e.ignore()
             return
         self.timer.stop()
+        self.status_lbl.setText("Closing...")
+        Job.stop_all()
         e.accept()
 
 
