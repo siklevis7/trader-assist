@@ -268,8 +268,12 @@ def test_app_window_pages_open(tmp_path):
     """Every page of the one app window can be built and shown without MT5 or a network connection.
 
     Runs in its own process so a Qt window never outlives the test session."""
+    import os
     import subprocess
     import sys
+    from pathlib import Path
+    src = str(Path(__file__).resolve().parents[1] / "src")      # works whether or not the package is installed
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([src, os.environ.get("PYTHONPATH", "")])}
     r = subprocess.run([sys.executable, "-c", WINDOW_SCRIPT, str(tmp_path)], capture_output=True, text=True,
-                       timeout=180)
+                       timeout=180, env=env)
     assert r.returncode == 0 and "PAGES OK" in r.stdout, r.stderr[-2000:]
