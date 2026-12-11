@@ -1,26 +1,36 @@
-## TraderAssist is now one simple app, and you don't need MetaTrader 5
+## TraderAssist 0.2.1: a calmer look, and no more freezing
 
-TraderAssist follows 10 well-known trading strategies on 201 markets (gold, oil, currencies, Bitcoin, stock indices and big company shares) using each day's prices. It downloads the prices itself. You don't need a broker account, MetaTrader 5 or any other program to use it.
+Same app, same strategies and results. What changed:
 
-### What it does
+### It no longer freezes when you click quickly
 
-- **What to do today**: pick a market, for example Gold, and see what each strategy says to do now: **BUY**, **SELL**, **CLOSE**, **KEEP holding** or nothing. Each card gives the approximate price, the **stop loss** to type into the HFM app and the name to search for in the HFM app.
-- **What if I had started on...?**: choose any start date, an amount of money and how much of it to use per trade. You see how much you would have today if you had followed each strategy exactly from that day. This includes a chart of your money day by day, every trade with its profit or loss, and a comparison with simply buying and holding. You can **save it all to Excel**.
-- **Which strategies work?**: an honest scorecard of which strategies have made money after trading costs, over the last 10 years and over all history. A "luck check" shows how many good-looking results luck alone would produce.
-- **Strategies explained**, **Markets** (search all 201 markets and star your favourites) and **Help & glossary**, which explains every word and how to place a trade in the HFM app step by step.
-- **Trade with MT5 (optional)**: the advanced MetaTrader 5 tools from version 0.1.0 are still here for anyone who wants them.
+- **Markets** used to freeze for up to a minute. It now opens in a fraction of a second, and clicking a star is instant.
+- **What to do today**, **Which strategies work?** and the **calculator** no longer lock the window. The heavy work happens in the background, so you can keep clicking and switching pages while it runs.
+- The app shows a small "Opening TraderAssist..." box straight away, so you know it is starting.
 
-The separate "Strategy Tracker" program is gone. Everything is in the one TraderAssist app.
+### Easier to find your way around
+
+- The menu on the left is grouped: **Every day**, **Learn** and **Optional**.
+- A **Back** link at the top of every page takes you to where you were. The Back button on your mouse and **Alt + Left arrow** work too.
+- Keyboard shortcuts: **Ctrl + 1** to **Ctrl + 8** open each page.
+- The market you choose is remembered and shared between **What to do today** and the calculator.
+- **What to do today** is sorted into **Do something today**, **Keep holding** and **Nothing to do**, so what needs doing is at the top.
+- **Help & glossary** has a list of topics you can click to jump straight to one.
+
+### A cleaner, easier-to-read look
+
+- Each instruction is laid out like an order slip: a clear **BUY**, **SELL**, **CLOSE** or **KEEP** stamp, one short sentence, and the exact figures to type into the HFM app (name, price and stop loss). The step-by-step explanation is one click away.
+- A calm light design with an easy-to-read font (IBM Plex, included with the app), green and red only for profit and loss, and a clearer money chart in the calculator.
 
 ### Install (about 2 minutes)
 
-1. Under **Assets** below, click **`TraderAssist-Setup-0.2.0.exe`** to download it.
+1. Under **Assets** below, click **`TraderAssist-Setup-0.2.1.exe`** to download it.
 2. Open the downloaded file. Windows may show a blue box saying **"Windows protected your PC"**. This happens because the installer isn't signed with a paid certificate. Click **More info**, then **Run anyway**.
 3. Click **Next** until it finishes, then **Finish** to start TraderAssist.
 4. Read the welcome screen, tick the box and click **Start using TraderAssist**.
 5. The first time, the app downloads prices for all markets. This takes about 2-4 minutes, and you can watch the progress on the Home page. You need an internet connection.
 
-If you already have version 0.1.0, just install this one over it. Your settings and journal are kept.
+If you already have TraderAssist, just install this one over it. Your settings, starred markets and journal are kept. (If you still have the old version 0.1.0 with two programs, installing this one replaces both.)
 
 ### Important
 
@@ -29,6 +39,6 @@ TraderAssist is a free tool, **not financial advice**. Past results do not guara
 ### Check the download is genuine (optional, for technical users)
 
 - Compare the file's SHA256 with `SHA256SUMS.txt`:
-  `Get-FileHash .\TraderAssist-Setup-0.2.0.exe -Algorithm SHA256`
+  `Get-FileHash .\TraderAssist-Setup-0.2.1.exe -Algorithm SHA256`
 - Or verify GitHub's build attestation, which proves GitHub Actions built this file from this repository:
-  `gh attestation verify .\TraderAssist-Setup-0.2.0.exe --repo siklevis7/trader-assist`
+  `gh attestation verify .\TraderAssist-Setup-0.2.1.exe --repo siklevis7/trader-assist`

@@ -3,15 +3,16 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
-                               QMainWindow, QProgressBar, QPushButton, QStackedWidget, QStatusBar, QTextBrowser,
-                               QVBoxLayout, QWidget)
+                               QMainWindow, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import APP_NAME, __version__
 from ..config import save_settings
+from . import procpool
 from .app_state import AppState
-from .common import STYLE, Job, Prefs
+from .common import STYLE, Job, Prefs, label, rich_browser
 from .pages.help_page import HelpPage
 from .pages.home import HomePage
 from .pages.markets_page import MarketsPage
@@ -23,32 +24,34 @@ from .pages.whatif_page import WhatIfPage
 
 log = logging.getLogger(__name__)
 
+# (key, menu text, page class, menu section)
 PAGES = [
-    ("home", "Home", HomePage),
-    ("today", "What to do today", TodayPage),
-    ("whatif", "What if I had started on...?", WhatIfPage),
-    ("verdicts", "Which strategies work?", VerdictsPage),
-    ("strategies", "Strategies explained", StrategiesPage),
-    ("markets", "Markets", MarketsPage),
-    ("mt5", "Trade with MT5 (optional)", MT5Page),
-    ("help", "Help && glossary", HelpPage),       # "&&" shows a single "&" on a button
+    ("home", "Home", HomePage, "Every day"),
+    ("today", "What to do today", TodayPage, "Every day"),
+    ("whatif", "What if I had started on...?", WhatIfPage, "Every day"),
+    ("verdicts", "Which strategies work?", VerdictsPage, "Every day"),
+    ("strategies", "Strategies explained", StrategiesPage, "Learn"),
+    ("markets", "Markets", MarketsPage, "Learn"),
+    ("help", "Help && glossary", HelpPage, "Learn"),        # "&&" shows a single "&" on a button
+    ("mt5", "Trade with MetaTrader 5", MT5Page, "Optional"),
 ]
+TITLES = {k: t.replace("&&", "&") for k, t, _, _ in PAGES}
 
 WELCOME = """
-<h1>Welcome to TraderAssist</h1>
-<p style='font-size:12pt'>TraderAssist follows well-known trading strategies on 201 markets using each day's prices.
-It does three things:</p>
-<ol style='font-size:12pt'>
-<li><b>What to do today</b> - tells you exactly what each strategy says to do now: buy, sell, close or wait, with
-the price and the stop loss to use.</li>
-<li><b>What if I had started on...?</b> - shows how much money you would have today if you had followed a strategy
+<h1>Before you start</h1>
+<p>TraderAssist follows well-known trading strategies on 201 markets using each day's prices. It does three
+things:</p>
+<ol>
+<li><b>What to do today</b>: what each strategy says to do now (buy, sell, close or wait), with the price and the
+stop loss to use.</li>
+<li><b>What if I had started on...?</b>: how much money you would have today if you had followed a strategy
 exactly from any date you choose.</li>
-<li><b>Which strategies work?</b> - an honest scorecard of which strategies have made money after costs.</li>
+<li><b>Which strategies work?</b>: an honest scorecard of which strategies have made money after costs.</li>
 </ol>
-<p style='font-size:12pt'>You do <b>not</b> need MetaTrader 5 or any other program. The app downloads the prices
-itself (internet needed). You place trades yourself, in the HFM app.</p>
-<h2>Please read: the risks</h2>
-<ul style='font-size:11pt'>
+<p>You do <b>not</b> need MetaTrader 5 or any other program. The app downloads the prices itself (internet
+needed). You place trades yourself, in the HFM app.</p>
+<h2>The risks</h2>
+<ul>
 <li><b>Trading is risky.</b> Most people who trade forex, gold, indices and crypto with leverage lose money. You can
 lose money quickly.</li>
 <li>TraderAssist is a free tool, <b>not financial advice</b>. Its authors are not licensed advisers.</li>
@@ -64,12 +67,12 @@ class WelcomeDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(f"Welcome to {APP_NAME}")
-        self.resize(760, 680)
+        self.resize(760, 700)
         self.setStyleSheet(STYLE)
         lay = QVBoxLayout(self)
-        tb = QTextBrowser()
-        tb.setHtml(WELCOME)
-        tb.setStyleSheet("QTextBrowser { background: white; border: none; padding: 10px; }")
+        lay.setContentsMargins(24, 24, 24, 20)
+        lay.setSpacing(16)
+        tb = rich_browser(WELCOME)
         lay.addWidget(tb)
         self.chk = QCheckBox("I have read this. I understand the risks and that I am responsible for my own trades.")
         lay.addWidget(self.chk)
@@ -78,7 +81,9 @@ class WelcomeDialog(QDialog):
         ok.setText("Start using TraderAssist")
         ok.setObjectName("bigButton")
         ok.setEnabled(False)
-        bb.button(QDialogButtonBox.Cancel).setText("Quit")
+        quit_b = bb.button(QDialogButtonBox.Cancel)
+        quit_b.setText("Quit")
+        quit_b.setObjectName("plainButton")
         self.chk.toggled.connect(ok.setEnabled)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
@@ -89,108 +94,185 @@ class AppWindow(QMainWindow):
     def __init__(self, settings):
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} {__version__}")
-        self.resize(1320, 880)
-        self.setMinimumSize(1000, 680)
+        self.resize(1360, 900)
+        self.setMinimumSize(1040, 680)
         self.setStyleSheet(STYLE)
         self.state = AppState(settings)
+        self.history: list[str] = []
+        self.current: str | None = None
 
         central = QWidget()
         root = QHBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
+
+        # ---- sidebar
         side = QWidget()
         side.setObjectName("sidebar")
-        side.setFixedWidth(270)
+        side.setAttribute(Qt.WA_StyledBackground, True)
+        side.setFixedWidth(256)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(0, 0, 0, 12)
-        sl.setSpacing(0)
-        t = QLabel(APP_NAME)
-        t.setObjectName("appTitle")
-        sl.addWidget(t)
-        s = QLabel(f"Version {__version__} - free daily strategy guide")
-        s.setObjectName("appSub")
-        sl.addWidget(s)
-        self.stack = QStackedWidget()
+        sl.setContentsMargins(12, 24, 12, 16)
+        sl.setSpacing(2)
+        brand = QLabel(APP_NAME)
+        brand.setObjectName("brand")
+        sl.addWidget(brand)
+        sl.addSpacing(2)
+        meta = QLabel(f"version {__version__}")
+        meta.setObjectName("brandMeta")
+        sl.addWidget(meta)
         self.buttons: dict[str, QPushButton] = {}
-        self.pages: dict[str, QWidget] = {}
         group = QButtonGroup(self)
         group.setExclusive(True)
-        for key, title, cls in PAGES:
+        section = None
+        for n, (key, title, _, sec) in enumerate(PAGES, 1):
+            if sec != section:
+                section = sec
+                sl.addSpacing(24)
+                lb = QLabel(sec)
+                lb.setObjectName("navSection")
+                sl.addWidget(lb)
+                sl.addSpacing(6)
             b = QPushButton(title)
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
+            b.setToolTip(f"Shortcut: Ctrl+{n}")
             b.clicked.connect(lambda _=False, k=key: self.show_page(k))
             group.addButton(b)
             sl.addWidget(b)
             self.buttons[key] = b
-            page = cls(self.state)
-            self.pages[key] = page
-            self.stack.addWidget(page)
+            sc = QShortcut(QKeySequence(f"Ctrl+{n}"), self)
+            sc.activated.connect(lambda k=key: self.show_page(k))
         sl.addStretch()
+        self.side_status = label("", "sideStatus")
+        sl.addWidget(self.side_status)
+        sl.addSpacing(8)
+        self.side_bar = QProgressBar()
+        self.side_bar.setTextVisible(False)
+        self.side_bar.hide()
+        bar_row = QHBoxLayout()
+        bar_row.setContentsMargins(12, 0, 12, 0)
+        bar_row.addWidget(self.side_bar)
+        sl.addLayout(bar_row)
+        sl.addSpacing(16)
         note = QLabel("Not financial advice.\nPractise on a demo account first.")
-        note.setStyleSheet("color:#93A1B0; font-size:9pt; padding: 0 18px;")
+        note.setObjectName("sideNote")
         sl.addWidget(note)
         root.addWidget(side)
-        root.addWidget(self.stack, 1)
-        self.setCentralWidget(central)
 
-        sb = QStatusBar()
-        self.status_lbl = QLabel("")
-        self.status_bar = QProgressBar()
-        self.status_bar.setMaximumWidth(260)
-        self.status_bar.hide()
-        sb.addWidget(self.status_lbl, 1)
-        sb.addPermanentWidget(self.status_bar)
-        self.setStatusBar(sb)
+        # ---- content: back link + pages
+        content = QWidget()
+        content.setObjectName("content")
+        cl = QVBoxLayout(content)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        self.back = QPushButton("")
+        self.back.setObjectName("backLink")
+        self.back.setCursor(Qt.PointingHandCursor)
+        self.back.setToolTip("Go back to the previous page (Alt+Left)")
+        self.back.clicked.connect(self.go_back)
+        back_row = QHBoxLayout()
+        back_row.setContentsMargins(40, 16, 40, 0)
+        back_row.addWidget(self.back)
+        back_row.addStretch()
+        self.back_box = QWidget()
+        self.back_box.setLayout(back_row)
+        self.back_box.hide()
+        cl.addWidget(self.back_box)
+        self.stack = QStackedWidget()
+        cl.addWidget(self.stack, 1)
+        root.addWidget(content, 1)
+        self.setCentralWidget(central)
+        self.pages: dict[str, QWidget] = {}
+        QShortcut(QKeySequence("Alt+Left"), self).activated.connect(self.go_back)
+        QShortcut(QKeySequence(QKeySequence.Back), self).activated.connect(self.go_back)
 
         self.state.go.connect(self.show_page)
         self.state.busy.connect(self.on_busy)
         self.state.idle.connect(self.on_idle)
         self.state.summary_changed.connect(self.on_idle_text)
-        self.show_page("home")
+        self.show_page("home", record=False)
         self.on_idle_text()
 
-        QTimer.singleShot(500, self.state.refresh)          # fresh prices on opening (if old)
+        QTimer.singleShot(400, self.state.refresh)          # fresh prices on opening (if old)
+        QTimer.singleShot(1200, procpool.warm_up)          # start the helper processes early
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.state.refresh)       # and every hour it re-checks
         self.timer.start(60 * 60 * 1000)
+        self.minute = QTimer(self)
+        self.minute.timeout.connect(self.on_idle_text)       # keeps "updated 5 minutes ago" true
+        self.minute.start(60 * 1000)
 
-    def show_page(self, key: str, arg=None):
-        page = self.pages[key]
+    # ------------------------------------------------------------------ pages
+    def page(self, key: str) -> QWidget:
+        """Pages are built the first time they are opened, so the app starts quickly."""
+        if key not in self.pages:
+            cls = next(c for k, _, c, _ in PAGES if k == key)
+            page = cls(self.state)
+            if isinstance(page, QScrollArea):       # pages scroll up and down only, never sideways
+                page.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            self.pages[key] = page
+            self.stack.addWidget(page)
+        return self.pages[key]
+
+    def show_page(self, key: str, arg=None, record: bool = True):
+        if record and self.current and self.current != key:
+            self.history.append(self.current)
+            del self.history[:-30]
+        page = self.page(key)
+        self.current = key
         self.buttons[key].setChecked(True)
         self.stack.setCurrentWidget(page)
+        if hasattr(page, "verticalScrollBar") and arg is None and record:
+            page.verticalScrollBar().setValue(0)
+        if self.history:
+            self.back.setText(f"\u2190  Back to {TITLES[self.history[-1]]}")
+        self.back_box.setVisible(bool(self.history))
         if hasattr(page, "on_show"):
             try:
                 page.on_show(arg) if key != "home" else page.on_show()
             except Exception:
                 log.error("page %s failed to show", key, exc_info=True)
 
+    def go_back(self):
+        if self.history:
+            self.show_page(self.history.pop(), record=False)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.BackButton:          # the 'back' side button on many mice
+            self.go_back()
+            return
+        super().mousePressEvent(e)
+
+    # ------------------------------------------------------------------ status in the sidebar
     def on_busy(self, msg, done, total):
-        self.status_lbl.setText(msg)
-        self.status_bar.setMaximum(max(total, 0))
-        self.status_bar.setValue(done)
-        self.status_bar.show()
+        self.side_status.setText(msg)
+        self.side_bar.setMaximum(max(total, 0))
+        self.side_bar.setValue(done)
+        self.side_bar.show()
 
     def on_idle(self, msg):
-        self.status_bar.hide()
+        self.side_bar.hide()
         self.on_idle_text(msg)
 
     def on_idle_text(self, msg: str = ""):
-        nd = self.state.newest_day()
-        txt = self.state.updated_text()
-        if nd is not None:
-            txt += f"  Newest completed trading day: {nd:%a %d %b %Y}."
+        if self.state.is_busy:
+            return
+        txt = self.state.short_status()
         if self.state.last_error:
-            txt = "Could not update prices: " + self.state.last_error + "  " + txt
-        self.status_lbl.setText(txt)
+            txt = "<span style='color:#B42318'>Could not update prices.</span> " + txt
+        self.side_status.setText(txt)
+        self.side_status.setToolTip(self.state.updated_text() + ("\n" + self.state.last_error
+                                                                 if self.state.last_error else ""))
 
     def closeEvent(self, e):
-        if not self.pages["mt5"].can_close():
+        if "mt5" in self.pages and not self.pages["mt5"].can_close():
             e.ignore()
             return
         self.timer.stop()
-        self.status_lbl.setText("Closing...")
+        self.minute.stop()
         Job.stop_all()
+        procpool.shutdown()
         e.accept()
 
 

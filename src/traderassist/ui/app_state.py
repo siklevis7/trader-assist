@@ -49,15 +49,47 @@ class AppState(QObject):
     def markets(self) -> dict:
         return (self.summary or {}).get("markets", {})
 
+    @property
+    def reports(self) -> dict:
+        """The scorecard for each period (worked out once per price update, in the background)."""
+        return (self.summary or {}).get("reports", {})
+
+    @property
+    def token(self):
+        """Changes whenever prices are updated; helper processes use it to forget old results."""
+        return data.read_status().get("updated")
+
+    # one market choice shared by 'What to do today' and 'What if...'
+    @property
+    def market(self) -> str:
+        return self.prefs.get("market", "GC=F")
+
+    @market.setter
+    def market(self, ticker: str) -> None:
+        if ticker and ticker != self.prefs.get("market"):
+            self.prefs.set("market", ticker)
+
+    def short_status(self) -> str:
+        st = data.read_status()
+        if not st.get("updated"):
+            return "Prices not downloaded yet"
+        ts = datetime.fromisoformat(st["updated"]).astimezone()
+        nd = self.newest_day()
+        day = f"Prices up to {nd:%a %d %b}" if nd is not None else "Prices downloaded"
+        return f"{day}<br><span style='color:#6B6B6B'>checked {self._ago(ts)}</span>"
+
+    @staticmethod
+    def _ago(ts) -> str:
+        mins = int((datetime.now().astimezone() - ts).total_seconds() // 60)
+        return ("just now" if mins < 2 else f"{mins} minutes ago" if mins < 90 else
+                f"{mins // 60} hours ago" if mins < 48 * 60 else f"{mins // 1440} days ago")
+
     def updated_text(self) -> str:
         st = data.read_status()
         if not st.get("updated"):
             return "Prices have not been downloaded yet."
         ts = datetime.fromisoformat(st["updated"]).astimezone()      # in this computer's time zone
-        mins = int((datetime.now().astimezone() - ts).total_seconds() // 60)
-        ago = ("just now" if mins < 2 else f"{mins} minutes ago" if mins < 90 else
-               f"{mins // 60} hours ago" if mins < 48 * 60 else f"{mins // 1440} days ago")
-        return f"Prices last downloaded on {ts:%A %d %B %Y at %H:%M} ({ago})."
+        return f"Prices last downloaded on {ts:%A %d %B %Y at %H:%M} ({self._ago(ts)})."
 
     def newest_day(self) -> pd.Timestamp | None:
         lasts = [m["last"] for m in self.markets.values() if m.get("last") is not None]

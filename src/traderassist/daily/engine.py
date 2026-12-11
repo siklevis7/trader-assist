@@ -18,11 +18,11 @@ from . import data
 from .instructions import make_card
 from .markets import BY_TICKER, MARKETS, POPULAR
 from .strategies import STRATEGIES, prepare, run_all
-from .verdicts import PERIODS, hold_growth
+from .verdicts import PERIODS, hold_growth, judge
 from .whatif import follow
 
 log = logging.getLogger(__name__)
-SUMMARY_VERSION = 1
+SUMMARY_VERSION = 2
 
 
 def market_results(ticker: str):
@@ -50,7 +50,14 @@ def summarize_market(ticker: str) -> dict | None:
             out["year"][k] = follow(r, A, year_ago, 1000.0).final_money
     for p, (_, start) in PERIODS.items():
         out["hold"][p] = hold_growth(df, start)
+    c1, c0 = float(df["close"].iloc[-1]), float(df["close"].iloc[-2])
+    out["price"] = (c1, (c1 / c0 - 1) * 100 if c0 else np.nan, pd.Timestamp(df.index[-1]))
     return out
+
+
+def build_reports(markets: dict) -> dict:
+    """The scorecard for every period, worked out once per price update (it takes a few seconds)."""
+    return {p: judge(markets, p) for p in PERIODS}
 
 
 def _cache_file():
@@ -76,6 +83,7 @@ def summarize_all(progress=None, workers: int | None = None) -> dict:
     markets: dict[str, dict] = {}
     total = len(tickers)
     progress(f"Checking every strategy on {total} markets...", 0, total)
+    reports = None
     try:
         with ProcessPoolExecutor(max_workers=workers) as ex:
             futs = {ex.submit(summarize_market, t): t for t in tickers}
@@ -89,6 +97,8 @@ def summarize_all(progress=None, workers: int | None = None) -> dict:
                     log.warning("summary failed for %s: %s", t, e)
                 if i % 5 == 0 or i == total:
                     progress(f"Checking every strategy: {i} of {total} markets done...", i, total)
+            progress("Adding up the results...", total, total)
+            reports = ex.submit(build_reports, markets).result()
     except Exception as e:              # helper processes not allowed: do it here, more slowly
         log.warning("parallel summary failed (%s); continuing one by one", e)
     for i, t in enumerate([t for t in tickers if t not in markets], 1):
@@ -100,7 +110,10 @@ def summarize_all(progress=None, workers: int | None = None) -> dict:
             log.warning("summary failed for %s: %s", t, e)
         if i % 5 == 0:
             progress(f"Checking every strategy: {len(markets)} of {total} markets done...", len(markets), total)
-    s = {"version": SUMMARY_VERSION, "prices_updated": data.read_status().get("updated"), "markets": markets}
+    if reports is None or any(p not in reports for p in PERIODS):
+        reports = build_reports(markets)
+    s = {"version": SUMMARY_VERSION, "prices_updated": data.read_status().get("updated"), "markets": markets,
+         "reports": reports}
     try:
         tmp = _cache_file().with_suffix(".tmp")
         with open(tmp, "wb") as fh:
@@ -153,3 +166,39 @@ def get_markets(tickers: list[str], progress=None) -> dict[str, tuple]:
         progress(f"Working out every strategy: {i} of {total} markets...", i, total)
         get_market(t)
     return {t: _CACHE[t] for t in tickers if t in _CACHE}
+
+
+# ----------------------------------------------------------------------------- work done in helper processes
+# These run in separate processes (see ui/procpool.py) so the window never freezes while they work.
+_TOKEN = None
+
+
+def _fresh(token) -> None:
+    """Forget remembered results when the prices have been updated since (token = time of the last update)."""
+    global _TOKEN
+    if token != _TOKEN:
+        clear_cache()
+        _TOKEN = token
+
+
+def whatif_market(ticker: str, start, money: float, share: float, token=None) -> dict | None:
+    """{strategy_key: WhatIf} for one market, following every strategy from `start`."""
+    _fresh(token)
+    got = get_market(ticker)
+    if got is None:
+        return None
+    res, A, _ = got
+    return {k: follow(r, A, start, money, share) for k, r in res.items()}
+
+
+def market_cards(ticker: str, token=None) -> list | None:
+    """Today's instruction card of every strategy for one market."""
+    _fresh(token)
+    got = get_market(ticker)
+    if got is None:
+        return None
+    return [make_card(r) for r in got[0].values()]
+
+
+def noop() -> int:
+    return os.getpid()

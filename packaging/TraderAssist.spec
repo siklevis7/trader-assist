@@ -8,6 +8,8 @@ hidden = (collect_submodules("sklearn") + collect_submodules("traderassist") + c
           + collect_submodules("curl_cffi") + ["tzdata", "PySide6.QtCharts"])
 datas = (collect_data_files("tzdata") + collect_data_files("sklearn") + collect_data_files("yfinance")
          + collect_data_files("curl_cffi"))
+datas += [("../src/traderassist/ui/fonts", "traderassist/ui/fonts")]
+
 a = Analysis(["launch.py"], pathex=["../src"], hiddenimports=hidden, datas=datas,
              excludes=excludes, noarchive=False)
 

@@ -1,7 +1,7 @@
 """Turns a strategy's state after the newest completed day into plain-language instructions."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pandas as pd
 
@@ -21,6 +21,9 @@ class Card:
     steps: list[str]       # numbered instructions
     note: str              # extra explanation
     when: str              # "Next market open: Mon 15 Dec 2026"
+    stamp: str = ""        # the one word on the order slip: BUY / SELL / CLOSE / KEEP / NOTHING TO DO
+    headline: str = ""     # one short sentence: what to do
+    figures: list = field(default_factory=list)   # [(label, value)] shown as columns on the slip
 
     @property
     def actionable(self) -> bool:
@@ -45,6 +48,9 @@ def make_card(res: SimResult) -> Card:
     s, m, t = res.strategy, res.market, res.today
     name = m.name
     hfm = f" (in the HFM app search for \"{m.hfm}\")" if m.hfm else ""
+    hfm_fig = [("Name in the HFM app", m.hfm)] if m.hfm else []
+    nxt = _d(t.next_date) if t.next_date is not None else "the next market open"
+    stop_fig = lambda v: ("Stop loss", _p(v) if v is not None else "none")
     when = f"Prices up to {_d(t.last_date)}. Next market open: {_d(t.next_date)}." if t.last_date is not None else ""
     steps: list[str] = []
     note = t.explain
@@ -66,6 +72,8 @@ def make_card(res: SimResult) -> Card:
             steps.insert(1, "SELL means you profit if the price goes DOWN (and lose if it goes up). "
                             "In the HFM app press 'Sell' to open it.")
         note = f"Why: {s.one_line}"
+        stamp, headline = w, f"Open a {w} trade when the market opens on {nxt}"
+        figures = hfm_fig + [("Price, about", _p(t.last_close)), stop_fig(t.stop)]
     elif t.action in ("CLOSE", "REVERSE"):
         ot = t.open_trade
         w = _word(ot.sign)
@@ -80,6 +88,14 @@ def make_card(res: SimResult) -> Card:
             steps.append(f"At the same time open a {w2} trade on {name}.")
             steps.append(_stop_text(t.stop, t.sign))
         note = "Why: " + (t.explain or "the strategy's exit rule was triggered.")
+        stamp = "CLOSE"
+        headline = f"Close your {w} trade when the market opens on {nxt}"
+        figures = hfm_fig + [("Opened", _d(ot.entry_date)), ("Price in, about", _p(ot.entry_price)),
+                             ("Result so far", f"{ot.ret * 100:+.1f}%")]
+        if t.action == "REVERSE":
+            headline = f"Close your {w} and open a {_word(t.sign)} when the market opens on {nxt}"
+            figures.append(stop_fig(t.stop))
+            stamp = f"CLOSE + {_word(t.sign)}"
     elif t.action == "HOLD":
         ot = t.open_trade
         w = _word(ot.sign)
@@ -89,10 +105,15 @@ def make_card(res: SimResult) -> Card:
                  f"{_d(ot.entry_date)} at about {_p(ot.entry_price)}. Do nothing today.{stop}",
                  f"At the last close it was {ot.ret * 100:+.1f}% after costs."]
         note = "When it will close: " + (t.explain or "by its rule.")
+        stamp, headline = "KEEP", f"Keep your {w} trade open. Nothing to do today"
+        figures = hfm_fig + [("Opened", _d(ot.entry_date)), ("Price in, about", _p(ot.entry_price)),
+                             ("Result so far", f"{ot.ret * 100:+.1f}%"), stop_fig(ot.stop)]
     else:
         title, tone = f"Nothing to do on {name}", "wait"
         steps = ["No trade today for this strategy."]
-    return Card(s.name, s.key, name, m.ticker, m.hfm, t.action, title, tone, steps, note, when)
+        stamp, headline, figures = "NOTHING TO DO", "No trade is open and none should be opened today", []
+    return Card(s.name, s.key, name, m.ticker, m.hfm, t.action, title, tone, steps, note, when, stamp, headline,
+                figures)
 
 
 def started_ago(ts) -> str:

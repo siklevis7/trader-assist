@@ -1,75 +1,203 @@
-"""Shared look, helpers and building blocks for the app's pages."""
+"""Shared look, helpers and building blocks for the app's pages.
+
+The look: a quiet ledger. Off-white paper, black ink, thin rules between rows, figures in a monospaced
+face so columns line up. One accent colour (deep teal) marks the selected page and the main button;
+green and red only ever mean profit and loss (or BUY and SELL).
+"""
 from __future__ import annotations
 
 import json
 import logging
 import traceback
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QCompleter, QFrame, QHBoxLayout, QLabel, QMessageBox,
-                               QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QFrame, QHBoxLayout, QHeaderView, QLabel,
+                               QMessageBox, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QTextBrowser,
+                               QToolButton, QVBoxLayout, QWidget)
 
 from ..config import app_dir
 from ..daily.markets import MARKETS, POPULAR, Market
 
 log = logging.getLogger(__name__)
 
-GREEN, RED, BLUE, AMBER, GREY = "#1B7F3B", "#B3261E", "#1F6FEB", "#9A6700", "#5D6B7A"
-TONE_COLORS = {"buy": GREEN, "sell": RED, "close": AMBER, "hold": BLUE, "wait": GREY}
+# ----------------------------------------------------------------------------- palette
+INK = "#171717"          # primary text
+INK2 = "#525252"         # secondary text
+MUTED = "#6B6B6B"        # meta, captions
+PAGE = "#F7F7F5"         # page background (paper)
+CARD = "#FFFFFF"
+RAISED = "#EFEFEC"       # sidebar, inputs' hover, quiet boxes
+RULE = "#E4E4E0"         # hairlines
+RULE2 = "#D6D6D1"        # control borders
+ACCENT = "#0F6B63"       # deep teal: selection + main button
+ACCENT_DARK = "#0B524C"
+ACCENT_SOFT = "#E3EFED"
+GREEN, RED, AMBER = "#157F3D", "#B42318", "#8A4B0F"
+GREY = MUTED
+BLUE = ACCENT            # kept for older imports
+TONE_COLORS = {"buy": GREEN, "sell": RED, "close": INK, "hold": INK2, "wait": MUTED}
 
-STYLE = """
-QWidget { font-family: "Segoe UI"; font-size: 11pt; color: #16202C; }
-QMainWindow, #page { background: #F6F7F9; }
-#sidebar { background: #16202C; }
-#sidebar QPushButton { color: #E6EBF1; background: transparent; border: none; text-align: left;
-    padding: 12px 18px; font-size: 12pt; border-radius: 8px; margin: 2px 8px; }
-#sidebar QPushButton:hover { background: #263240; }
-#sidebar QPushButton:checked { background: #1F6FEB; color: white; font-weight: bold; }
-#appTitle { color: white; font-size: 16pt; font-weight: bold; padding: 18px 18px 4px 18px; }
-#appSub { color: #93A1B0; font-size: 9pt; padding: 0 18px 14px 18px; }
-#h1 { font-size: 20pt; font-weight: bold; }
-#h2 { font-size: 14pt; font-weight: bold; }
-#muted { color: #5D6B7A; }
-#card { background: white; border: 1px solid #DFE4EA; border-radius: 10px; }
-#bigButton { background: #1F6FEB; color: white; font-size: 12pt; font-weight: bold; padding: 10px 22px;
-    border-radius: 8px; border: none; }
-#bigButton:disabled { background: #9DB7E0; }
-#plainButton { background: white; border: 1px solid #C9D1DC; padding: 8px 16px; border-radius: 8px; }
-#plainButton:hover { background: #EEF1F5; }
-#help { background: #EEF1F5; border: 1px solid #C9D1DC; border-radius: 12px; font-weight: bold;
-    min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; color: #1F6FEB; }
-#note { background: #EEF4FF; border-left: 4px solid #1F6FEB; padding: 10px 12px; border-radius: 6px; }
-#warn { background: #FFF4E5; border-left: 4px solid #9A6700; padding: 10px 12px; border-radius: 6px; }
-QTableWidget { background: white; border: 1px solid #DFE4EA; border-radius: 8px; gridline-color: #EEF1F5; }
-QHeaderView::section { background: #EEF1F5; padding: 6px; border: none; font-weight: bold; }
-QComboBox, QDateEdit, QDoubleSpinBox, QSpinBox, QLineEdit { padding: 6px 8px; border: 1px solid #C9D1DC;
-    border-radius: 6px; background: white; min-height: 22px; }
-QProgressBar { border: 1px solid #C9D1DC; border-radius: 6px; text-align: center; background: white; height: 18px; }
-QProgressBar::chunk { background: #1F6FEB; border-radius: 5px; }
-QScrollArea { border: none; background: transparent; }
-QListWidget { background: white; border: 1px solid #DFE4EA; border-radius: 8px; padding: 4px; }
-QListWidget::item { padding: 9px 8px; border-radius: 6px; }
-QListWidget::item:selected { background: #1F6FEB; color: white; }
-QToolTip { font-size: 10pt; }
-QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 24px; }
+SANS = "IBM Plex Sans"
+MONO = "IBM Plex Mono"
+
+STYLE = f"""
+QWidget {{ font-family: "{SANS}"; font-size: 14px; color: {INK}; }}
+QMainWindow, #page, #content {{ background: {PAGE}; }}
+QToolTip {{ font-size: 13px; color: {INK}; background: {CARD}; border: 1px solid {RULE2}; padding: 6px 8px; }}
+
+/* sidebar */
+#sidebar {{ background: {RAISED}; border-right: 1px solid {RULE}; }}
+#brand {{ font-size: 17px; font-weight: 600; padding: 0 12px; }}
+#brandMeta {{ font-family: "{MONO}"; font-size: 12px; color: {MUTED}; padding: 0 12px; }}
+#navSection {{ font-size: 12px; color: {MUTED}; padding: 0 12px; }}
+#sidebar QPushButton {{ color: {INK2}; background: transparent; border: 1px solid transparent; text-align: left;
+    padding: 0 12px; min-height: 36px; max-height: 36px; border-radius: 8px; }}
+#sidebar QPushButton:hover {{ background: #E6E6E2; color: {INK}; }}
+#sidebar QPushButton:checked {{ background: {CARD}; color: {ACCENT}; border: 1px solid {RULE}; font-weight: 500; }}
+#sideStatus {{ font-size: 12px; color: {INK2}; padding: 0 12px; }}
+#sideNote {{ font-size: 12px; color: {MUTED}; padding: 0 12px; }}
+#backLink {{ background: transparent; border: none; color: {INK2}; padding: 0; text-align: left; font-size: 13px; }}
+#backLink:hover {{ color: {ACCENT}; }}
+
+/* type */
+#h1 {{ font-size: 26px; font-weight: 500; }}
+#h2 {{ font-size: 17px; font-weight: 500; }}
+#h3 {{ font-size: 14px; font-weight: 500; }}
+#lead {{ font-size: 15px; color: {INK2}; }}
+#muted {{ color: {MUTED}; font-size: 13px; }}
+#secondary {{ color: {INK2}; }}
+#figLabel {{ color: {MUTED}; font-size: 12px; }}
+#fig {{ font-family: "{MONO}"; font-size: 15px; }}
+#figBig {{ font-family: "{MONO}"; font-size: 28px; }}
+
+/* surfaces */
+#card {{ background: {CARD}; border: 1px solid {RULE}; border-radius: 12px; }}
+#note {{ background: {RAISED}; border-radius: 8px; padding: 12px 16px; color: {INK2}; }}
+#warn {{ background: #F8F0E3; border-radius: 8px; padding: 12px 16px; color: #5C3A10; }}
+#rule {{ background: {RULE}; max-height: 1px; min-height: 1px; border: none; }}
+
+/* buttons */
+QPushButton {{ font-size: 14px; }}
+#bigButton {{ background: {ACCENT}; color: white; font-weight: 500; padding: 0 20px; min-height: 40px;
+    border-radius: 8px; border: none; }}
+#bigButton:hover {{ background: {ACCENT_DARK}; }}
+#bigButton:disabled {{ background: #9DBDB8; }}
+#plainButton {{ background: {CARD}; border: 1px solid {RULE2}; padding: 0 16px; min-height: 36px; border-radius: 8px;
+    color: {INK}; }}
+#plainButton:hover {{ background: {RAISED}; }}
+#plainButton:disabled {{ color: #A3A3A3; }}
+#linkButton {{ background: transparent; border: none; color: {ACCENT}; padding: 0; font-size: 13px; text-align: left; }}
+#linkButton:hover {{ color: {ACCENT_DARK}; text-decoration: underline; }}
+#segment {{ background: {CARD}; border: 1px solid {RULE2}; padding: 0 16px; min-height: 34px; color: {INK2}; }}
+#segment:checked {{ background: {INK}; color: white; border-color: {INK}; }}
+#segment:hover:!checked {{ background: {RAISED}; }}
+#help {{ background: transparent; border: 1px solid {RULE2}; border-radius: 10px; color: {MUTED}; font-size: 12px;
+    min-width: 20px; max-width: 20px; min-height: 20px; max-height: 20px; }}
+#help:hover {{ border-color: {ACCENT}; color: {ACCENT}; }}
+#navRow {{ background: {CARD}; border: 1px solid {RULE}; border-radius: 8px; text-align: left; padding: 12px 16px; }}
+#navRow:hover {{ border-color: {RULE2}; background: #FCFCFB; }}
+
+/* inputs */
+QComboBox, QDateEdit, QDoubleSpinBox, QSpinBox, QLineEdit {{ padding: 0 10px; border: 1px solid {RULE2};
+    border-radius: 8px; background: {CARD}; min-height: 34px; selection-background-color: {ACCENT_SOFT};
+    selection-color: {INK}; }}
+QComboBox:focus, QDateEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QLineEdit:focus {{ border-color: {ACCENT}; }}
+QComboBox::drop-down, QDateEdit::drop-down {{ border: none; width: 24px; }}
+QComboBox QAbstractItemView {{ border: 1px solid {RULE2}; background: {CARD}; selection-background-color: {ACCENT_SOFT};
+    selection-color: {INK}; outline: none; }}
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ width: 22px; border: none; }}
+QCheckBox {{ spacing: 8px; color: {INK2}; }}
+
+/* tables and lists */
+QTableWidget, QTableView {{ background: {CARD}; border: 1px solid {RULE}; border-radius: 12px; gridline-color: {RULE};
+    selection-background-color: {ACCENT_SOFT}; selection-color: {INK}; outline: none; }}
+QTableWidget::item, QTableView::item {{ padding: 0 8px; border-bottom: 1px solid #EFEFEC; }}
+QTableWidget::item:selected {{ background: {ACCENT_SOFT}; color: {INK}; }}
+QHeaderView {{ background: transparent; }}
+QHeaderView::section {{ background: {CARD}; color: {MUTED}; padding: 0 8px; min-height: 36px; border: none;
+    border-bottom: 1px solid {RULE}; font-size: 12px; font-weight: 500; }}
+QListWidget {{ background: {CARD}; border: 1px solid {RULE}; border-radius: 12px; padding: 4px; outline: none; }}
+QListWidget::item {{ padding: 0 12px; min-height: 36px; border-radius: 8px; color: {INK2}; }}
+QListWidget::item:hover {{ background: {RAISED}; }}
+QListWidget::item:selected {{ background: {ACCENT_SOFT}; color: {INK}; }}
+QTextBrowser {{ background: {CARD}; border: 1px solid {RULE}; border-radius: 12px; padding: 8px 12px; }}
+
+/* progress + scrolling */
+QProgressBar {{ border: none; border-radius: 3px; background: #E4E4E0; max-height: 6px; min-height: 6px; }}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
+QScrollArea {{ border: none; background: transparent; }}
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}
+QScrollBar::handle:vertical {{ background: #CFCFCA; border-radius: 4px; min-height: 32px; }}
+QScrollBar::handle:vertical:hover {{ background: #B5B5AF; }}
+QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px; }}
+QScrollBar::handle:horizontal {{ background: #CFCFCA; border-radius: 4px; min-width: 32px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+QStatusBar {{ background: {PAGE}; }}
 """
+
+# CSS for long texts (help, strategy pages, welcome screen)
+RICH_CSS = f"""
+body {{ font-family: "{SANS}"; font-size: 14px; color: {INK}; line-height: 150%; }}
+h1 {{ font-size: 26px; font-weight: 500; margin: 4px 0 12px 0; }}
+h2 {{ font-size: 19px; font-weight: 500; margin: 24px 0 8px 0; }}
+h3 {{ font-size: 15px; font-weight: 500; margin: 20px 0 6px 0; }}
+p, li, dd {{ color: #2E2E2E; }}
+dt {{ font-weight: 600; margin-top: 10px; }}
+dd {{ margin-left: 0; margin-bottom: 6px; }}
+a {{ color: {ACCENT}; text-decoration: none; }}
+.muted {{ color: {MUTED}; }}
+.buy {{ color: {GREEN}; font-weight: 600; }}
+.sell {{ color: {RED}; font-weight: 600; }}
+.close {{ color: {INK}; font-weight: 600; }}
+.keep {{ color: {INK2}; font-weight: 600; }}
+.good {{ color: {GREEN}; font-weight: 600; }}
+.maybe {{ color: {AMBER}; font-weight: 600; }}
+.bad {{ color: {RED}; font-weight: 600; }}
+code {{ font-family: "{MONO}"; }}
+"""
+
+
+def load_fonts() -> bool:
+    """Loads IBM Plex (shipped with the app) so every computer shows the same letters."""
+    from PySide6.QtGui import QFontDatabase
+    folder = Path(__file__).resolve().parent / "fonts"
+    ok = 0
+    for f in sorted(folder.glob("*.ttf")):
+        if QFontDatabase.addApplicationFont(str(f)) >= 0:
+            ok += 1
+    if not ok:
+        log.warning("could not load the app fonts from %s; using the system font", folder)
+    return ok > 0
 
 
 def apply_light_theme(app) -> None:
     """Always use the light look, even when Windows is set to dark mode (keeps every page readable)."""
     from PySide6.QtGui import QColor, QPalette
     app.setStyle("Fusion")
+    if load_fonts():
+        f = QFont(SANS)
+        f.setPixelSize(14)
+        app.setFont(f)
     pal = QPalette()
-    for role, col in ((QPalette.Window, "#F6F7F9"), (QPalette.WindowText, "#16202C"), (QPalette.Base, "#FFFFFF"),
-                      (QPalette.AlternateBase, "#F3F5F8"), (QPalette.Text, "#16202C"), (QPalette.Button, "#FFFFFF"),
-                      (QPalette.ButtonText, "#16202C"), (QPalette.ToolTipBase, "#FFFFE8"),
-                      (QPalette.ToolTipText, "#16202C"), (QPalette.Highlight, "#1F6FEB"),
-                      (QPalette.HighlightedText, "#FFFFFF"), (QPalette.PlaceholderText, "#8A96A3"),
-                      (QPalette.Link, "#1F6FEB")):
+    for role, col in ((QPalette.Window, PAGE), (QPalette.WindowText, INK), (QPalette.Base, CARD),
+                      (QPalette.AlternateBase, "#FAFAF8"), (QPalette.Text, INK), (QPalette.Button, CARD),
+                      (QPalette.ButtonText, INK), (QPalette.ToolTipBase, CARD), (QPalette.ToolTipText, INK),
+                      (QPalette.Highlight, ACCENT), (QPalette.HighlightedText, "#FFFFFF"),
+                      (QPalette.PlaceholderText, "#8F8F8A"), (QPalette.Link, ACCENT)):
         pal.setColor(role, QColor(col))
-    pal.setColor(QPalette.Disabled, QPalette.Text, QColor("#9AA5B1"))
-    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#9AA5B1"))
+    pal.setColor(QPalette.Disabled, QPalette.Text, QColor("#A3A3A3"))
+    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#A3A3A3"))
     app.setPalette(pal)
+
+
+def mono_font(px: int = 14, weight: int = 400) -> QFont:
+    f = QFont(MONO)
+    f.setPixelSize(px)
+    f.setWeight(QFont.Weight(weight))
+    return f
 
 
 def money(v: float, signed: bool = False) -> str:
@@ -84,7 +212,7 @@ def pct(v: float) -> str:
 
 
 def color_for(v: float) -> str:
-    return GREEN if v > 0 else RED if v < 0 else GREY
+    return GREEN if v > 0 else RED if v < 0 else MUTED
 
 
 def label(text: str, name: str | None = None, wrap: bool = True, rich: bool = True) -> QLabel:
@@ -99,12 +227,28 @@ def label(text: str, name: str | None = None, wrap: bool = True, rich: bool = Tr
     return lb
 
 
+def rule() -> QFrame:
+    f = QFrame()
+    f.setObjectName("rule")
+    return f
+
+
+def rich_browser(html_text: str = "") -> QTextBrowser:
+    tb = QTextBrowser()
+    tb.setOpenExternalLinks(True)
+    tb.document().setDefaultStyleSheet(RICH_CSS)
+    tb.document().setDocumentMargin(12)
+    if html_text:
+        tb.setHtml(html_text)
+    return tb
+
+
 def help_button(title: str, text: str, parent: QWidget | None = None) -> QToolButton:
-    """A round (?) button that explains something in plain words."""
+    """A small round (?) button that explains something in plain words."""
     b = QToolButton(parent)
     b.setText("?")
     b.setObjectName("help")
-    b.setToolTip("Click for an explanation")
+    b.setToolTip("What does this mean? Click for an explanation")
     b.setCursor(Qt.PointingHandCursor)
     b.clicked.connect(lambda: explain(b, title, text))
     return b
@@ -114,27 +258,86 @@ def explain(parent, title: str, text: str) -> None:
     box = QMessageBox(parent)
     box.setWindowTitle(title)
     box.setTextFormat(Qt.RichText)
-    box.setText(f"<h3>{title}</h3>{text}")
+    box.setText(f"<style>{RICH_CSS}</style><h3>{title}</h3>{text}")
     box.setStandardButtons(QMessageBox.Ok)
     box.exec()
 
 
-def card_frame() -> tuple[QFrame, QVBoxLayout]:
+def card_frame(pad: int = 20, gap: int = 8) -> tuple[QFrame, QVBoxLayout]:
     f = QFrame()
     f.setObjectName("card")
     lay = QVBoxLayout(f)
-    lay.setContentsMargins(16, 14, 16, 14)
-    lay.setSpacing(6)
+    lay.setContentsMargins(pad, pad, pad, pad)
+    lay.setSpacing(gap)
     return f, lay
 
 
 def heading_row(title: str, help_title: str | None = None, help_text: str | None = None) -> QHBoxLayout:
     row = QHBoxLayout()
+    row.setSpacing(12)
     row.addWidget(label(title, "h1", wrap=False))
     if help_text:
-        row.addWidget(help_button(help_title or title, help_text))
+        row.addWidget(help_button(help_title or title, help_text), 0, Qt.AlignVCenter)
     row.addStretch()
     return row
+
+
+def fast_table(cols: list[str], numeric: set[int] = frozenset(), min_height: int = 0) -> QTableWidget:
+    """A read-only table that stays fast with thousands of rows (see fill_table)."""
+    t = QTableWidget(0, len(cols))
+    t.setHorizontalHeaderLabels(cols)
+    t.verticalHeader().hide()
+    t.verticalHeader().setDefaultSectionSize(34)
+    t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    t.setSelectionBehavior(QAbstractItemView.SelectRows)
+    t.setSelectionMode(QAbstractItemView.SingleSelection)
+    t.setShowGrid(False)
+    t.setWordWrap(False)
+    t.setFocusPolicy(Qt.StrongFocus)
+    t.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+    t.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+    hh = t.horizontalHeader()
+    hh.setHighlightSections(False)
+    hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+    hh.setSectionResizeMode(QHeaderView.Interactive)
+    hh.setStretchLastSection(True)
+    hh.setResizeContentsPrecision(150)       # measure 150 rows, not all of them
+    for c in numeric:
+        it = t.horizontalHeaderItem(c)
+        it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    if min_height:
+        t.setMinimumHeight(min_height)
+    t._numeric = set(numeric)
+    return t
+
+
+def cell(text: str, color: str | None = None, numeric: bool = False, sort=None, data=None) -> QTableWidgetItem:
+    it = QTableWidgetItem(text)
+    it.setTextAlignment((Qt.AlignRight if numeric else Qt.AlignLeft) | Qt.AlignVCenter)
+    if numeric:
+        it.setFont(mono_font(13))
+    if color:
+        from PySide6.QtGui import QColor
+        it.setForeground(QColor(color))
+    if data is not None:
+        it.setData(Qt.UserRole, data)
+    return it
+
+
+def fill_table(t: QTableWidget, rows: list[list[QTableWidgetItem]]) -> None:
+    """Fills a table in one go. Resizing columns once at the end (not after every cell) keeps it instant."""
+    t.setUpdatesEnabled(False)
+    t.setSortingEnabled(False)
+    t.clearContents()
+    t.setRowCount(len(rows))
+    for r, items in enumerate(rows):
+        for c, it in enumerate(items):
+            if it is not None:
+                t.setItem(r, c, it)
+    t.resizeColumnsToContents()
+    for c in range(t.columnCount() - 1):
+        t.setColumnWidth(c, min(t.columnWidth(c) + 16, 420))
+    t.setUpdatesEnabled(True)
 
 
 # ----------------------------------------------------------------------------- preferences
@@ -196,8 +399,8 @@ class MarketPicker(QComboBox):
         mine = set(self.prefs.my_markets)
         for m in sorted(MARKETS, key=lambda m: (m.ticker not in mine, not m.popular, MARKETS.index(m))):
             star = "★ " if m.ticker in mine else ""
-            hfm = f"  -  HFM: {m.hfm}" if m.hfm else ""
-            self.addItem(f"{star}{m.name}  ({m.kind}){hfm}", m.ticker)
+            hfm = f"  ·  {m.hfm}" if m.hfm else ""
+            self.addItem(f"{star}{m.name}{hfm}  ·  {m.kind}", m.ticker)
         i = self.findData(keep) if keep else -1
         self.setCurrentIndex(i if i >= 0 else (self.findData("GC=F")))
         self.blockSignals(False)
@@ -303,8 +506,8 @@ def page_widget() -> tuple[QWidget, QVBoxLayout]:
     w = QWidget()
     w.setObjectName("page")
     lay = QVBoxLayout(w)
-    lay.setContentsMargins(28, 22, 28, 22)
-    lay.setSpacing(12)
+    lay.setContentsMargins(40, 32, 40, 40)
+    lay.setSpacing(16)
     return w, lay
 
 

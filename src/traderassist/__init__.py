@@ -1,6 +1,6 @@
 """TraderAssist - semi-automatic day-trading assistant for MetaTrader 5."""
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 APP_NAME = "TraderAssist"
 # Set to "owner/repo" once the GitHub repository exists; enables the in-app update check.
 GITHUB_REPO = "siklevis7/trader-assist"

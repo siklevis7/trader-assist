@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import html
 
-from PySide6.QtWidgets import QHBoxLayout, QListWidget, QListWidgetItem, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 
 from ...daily.strategies import STRATEGIES
-from ...daily.verdicts import VERDICT_TEXT, judge
-from ..common import button, heading_row, label, page_widget
+from ...daily.verdicts import VERDICT_TEXT
+from ..common import button, heading_row, label, page_widget, rich_browser
 
 
 class StrategiesPage(QWidget):
@@ -20,22 +20,22 @@ class StrategiesPage(QWidget):
         outer.addWidget(w)
         lay.addLayout(heading_row("Strategies explained"))
         lay.addWidget(label("Click a strategy on the left to read what it does, its exact rules in everyday words, "
-                            "and how it has done.", "muted"))
+                            "and how it has done.", "lead"))
         row = QHBoxLayout()
+        row.setSpacing(16)
         self.list = QListWidget()
-        self.list.setFixedWidth(400)
+        self.list.setFixedWidth(340)
         for s in STRATEGIES:
             it = QListWidgetItem(s.name)
             it.setData(256, s.key)
             self.list.addItem(it)
         row.addWidget(self.list)
         right = QVBoxLayout()
-        self.text = QTextBrowser()
-        self.text.setOpenExternalLinks(True)
-        self.text.setStyleSheet("QTextBrowser { background: white; border: 1px solid #DFE4EA; border-radius: 8px; "
-                                "padding: 10px; font-size: 11pt; }")
+        right.setSpacing(12)
+        self.text = rich_browser()
         right.addWidget(self.text, 1)
         btns = QHBoxLayout()
+        btns.setSpacing(12)
         self.b_today = button("What does it say today?")
         self.b_today.clicked.connect(lambda: self.state.go.emit("today", None))
         self.b_calc = button("Try it in the calculator")
@@ -60,8 +60,9 @@ class StrategiesPage(QWidget):
         self.show_row(self.list.currentRow())
 
     def verdicts(self):
-        if self._verdicts is None and self.state.markets:
-            self._verdicts = {p: {v.key: v for v in judge(self.state.markets, p).verdicts} for p in ("recent", "all")}
+        if self._verdicts is None and self.state.reports:
+            self._verdicts = {p: {v.key: v for v in self.state.reports[p].verdicts} for p in ("recent", "all")
+                              if p in self.state.reports}
         return self._verdicts or {}
 
     def show_row(self, i):
@@ -70,22 +71,23 @@ class StrategiesPage(QWidget):
         s = STRATEGIES[i]
         rules = "".join(f"<p>{html.escape(p)}</p>" for p in s.rules.split("\n") if p.strip())
         parts = [f"<h2>{html.escape(s.name)}</h2>",
-                 f"<p style='font-size:12pt'><b>In one sentence:</b> {html.escape(s.one_line)}</p>",
+                 f"<p style='font-size:16px'>{html.escape(s.one_line)}</p>",
                  "<h3>The exact rules</h3>", rules,
-                 "<p><i>All decisions are made after the day's market close. Trades happen at the next day's opening "
-                 "price. Only one trade at a time per market.</i></p>",
+                 "<p class='muted'>All decisions are made after the day's market close. Trades happen at the next "
+                 "day's opening price. Only one trade at a time per market.</p>",
                  f"<h3>Where it comes from</h3><p>{html.escape(s.source)}</p>"]
         if s.can_sell:
             parts.append("<p><b>Note:</b> this strategy also SELLS (bets on prices falling). In the HFM app that is "
                          "the 'Sell' button.</p>")
         v = self.verdicts()
+        cls = {"holding_up": "good", "promising": "maybe", "losing": "bad"}
         if v and not s.benchmark:
             parts.append("<h3>How has it done? (all 201 markets, after costs)</h3><ul>")
             for p, title in (("recent", "Last 10 years"), ("all", "All history")):
                 x = v[p].get(s.key)
                 if x:
                     word, why = VERDICT_TEXT[x.status]
-                    parts.append(f"<li><b>{title}: {word}.</b> {why} Average {x.avg_pct:+.2f}% per trade over "
+                    parts.append(f"<li>{title}: <span class='{cls.get(x.status, '')}'>{word}</span>. {why} Average {x.avg_pct:+.2f}% per trade over "
                                  f"{x.trades:,} trades; {x.win_pct:.0f}% of trades won. It beat simply buying and "
                                  f"holding in {x.beat_hold} of {x.hold_markets} markets.</li>")
             parts.append("</ul>")

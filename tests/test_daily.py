@@ -134,6 +134,42 @@ def test_every_strategy_runs_and_cards_match(strat):
     if res.today.action in ("WAIT", "NEW"):
         assert open_t is None
     assert card.steps and card.title
+    # the order slip: one stamp word, a short headline, and the figures to type into the HFM app
+    stamps = {"NEW": ("BUY", "SELL"), "CLOSE": ("CLOSE",), "REVERSE": ("CLOSE + BUY", "CLOSE + SELL"),
+              "HOLD": ("KEEP",), "WAIT": ("NOTHING TO DO",)}
+    assert card.stamp in stamps[res.today.action] and card.headline
+    labels = [k for k, _ in card.figures]
+    if res.today.action in ("NEW", "HOLD", "REVERSE"):
+        assert "Stop loss" in labels
+    if res.today.action == "WAIT":
+        assert card.figures == []
+
+
+def test_order_slip_for_each_action():
+    df = frame([100] * 6)
+    A = prepare(df)
+    new = make_card(simulate(A, Scripted(buys=[5], sells=[]), FREE))
+    assert (new.stamp, new.action) == ("BUY", "NEW") and new.headline.startswith("Open a BUY trade")
+    assert ("Price, about", "100.00") in new.figures
+    close = make_card(simulate(A, Scripted(buys=[1], sells=[5]), FREE))
+    assert close.stamp == "CLOSE" and "Result so far" in dict(close.figures)
+    hold = make_card(simulate(A, Scripted(buys=[1], sells=[]), FREE))
+    assert hold.stamp == "KEEP" and hold.headline.startswith("Keep your BUY trade open")
+
+
+def test_summary_has_prices_and_scorecard(tmp_path, monkeypatch):
+    """The saved summary carries each market's latest price and the scorecards, so pages open instantly."""
+    from traderassist.daily import engine
+    df = frame(random_walk(2600), start="2016-01-04")
+    monkeypatch.setattr(engine.data, "load_raw", lambda t: df if t == "GC=F" else None)
+    out = engine.summarize_market("GC=F")
+    close, change, day = out["price"]
+    assert close == pytest.approx(df["close"].iloc[-1])
+    assert change == pytest.approx((df["close"].iloc[-1] / df["close"].iloc[-2] - 1) * 100)
+    assert pd.Timestamp(day).date() == df.index[-1].date()
+    reps = engine.build_reports({"GC=F": out})
+    assert set(reps) == {"recent", "all", "forward"}
+    assert {v.key for v in reps["all"].verdicts} == {s.key for s in STRATEGIES if not s.benchmark}
 
 
 def test_strategy_rules_on_simple_prices():
@@ -248,7 +284,7 @@ from traderassist.config import Settings
 app = QApplication([])
 from traderassist.ui.app_window import PAGES, AppWindow
 w = AppWindow(Settings())
-for key, _, _ in PAGES:
+for key, *_ in PAGES:
     if key != "mt5":
         w.show_page(key)
         app.processEvents()

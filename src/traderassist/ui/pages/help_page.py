@@ -1,10 +1,13 @@
 """Help & glossary: every word explained, and how to place a trade in the HFM app."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import QTextBrowser, QVBoxLayout, QWidget
+import re
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 
 from ... import GITHUB_REPO, __version__
-from ..common import heading_row, page_widget
+from ..common import heading_row, page_widget, rich_browser
 
 HELP_HTML = f"""
 <h2>Getting started in 5 steps</h2>
@@ -19,7 +22,7 @@ and a market, and press <b>Calculate</b>. You see how each strategy would have d
 <li><b>Each day, open What to do today</b> and do what the cards say - first on a free <b>demo account</b>.</li>
 </ol>
 
-<h2>Glossary - every word explained</h2>
+<h2>Glossary: every word explained</h2>
 <dl>
 <dt><b>Market</b></dt><dd>Something you can trade: gold, oil, a currency pair, a stock index, Bitcoin, a company's
 shares.</dd>
@@ -112,8 +115,16 @@ where you choose.</dd>
 <h2>Important</h2>
 <p>TraderAssist is a free tool, <b>not financial advice</b>. Its authors are not licensed advisers. Trading with leverage
 is high risk and most retail traders lose money. Only trade with money you can afford to lose.</p>
-<p style='color:#5D6B7A'>TraderAssist {__version__} - updates: https://github.com/{GITHUB_REPO}/releases</p>
+<p class='muted'>TraderAssist {__version__}. Updates: https://github.com/{GITHUB_REPO}/releases</p>
 """
+
+
+SECTIONS = re.findall(r"<h2>(.*?)</h2>", HELP_HTML)
+
+
+def _anchored(html_text: str) -> str:
+    n = iter(range(len(SECTIONS)))
+    return re.sub(r"<h2>", lambda m: f"<a name='s{next(n)}'></a><h2>", html_text)
 
 
 class HelpPage(QWidget):
@@ -124,12 +135,21 @@ class HelpPage(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(w)
         lay.addLayout(heading_row("Help & glossary"))
-        tb = QTextBrowser()
-        tb.setOpenExternalLinks(True)
-        tb.setStyleSheet("QTextBrowser { background: white; border: 1px solid #DFE4EA; border-radius: 8px; "
-                         "padding: 12px; font-size: 11pt; }")
-        tb.setHtml(HELP_HTML)
-        lay.addWidget(tb, 1)
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        self.toc = QListWidget()
+        self.toc.setFixedWidth(320)
+        self.toc.setWordWrap(True)
+        self.toc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.toc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        for t in SECTIONS:
+            self.toc.addItem(QListWidgetItem(t))
+        row.addWidget(self.toc, 0, Qt.AlignTop)
+        self.toc.setFixedHeight(sum(self.toc.sizeHintForRow(i) for i in range(len(SECTIONS))) + 24)
+        self.tb = rich_browser(_anchored(HELP_HTML))
+        row.addWidget(self.tb, 1)
+        lay.addLayout(row, 1)
+        self.toc.currentRowChanged.connect(lambda i: self.tb.scrollToAnchor(f"s{i}") if i >= 0 else None)
 
     def on_show(self, arg=None):
         pass

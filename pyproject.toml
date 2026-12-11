@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "traderassist"
-version = "0.2.0"
+version = "0.2.1"
 description = "Semi-automatic day-trading assistant for MetaTrader 5 (HFM and other MT5 brokers)"
 requires-python = ">=3.11"
 dependencies = [
@@ -26,6 +26,9 @@ traderassist = "traderassist.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+traderassist = ["ui/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

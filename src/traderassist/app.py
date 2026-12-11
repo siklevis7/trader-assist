@@ -68,20 +68,31 @@ def main() -> int:
     if "--selftest" in sys.argv:
         return selftest()
 
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QLabel, QMessageBox
 
     from . import APP_NAME
     from .config import load_settings
     from .logging_setup import setup_logging
-    from .ui.app_window import AppWindow, ensure_welcome
 
     setup_logging()
     log = logging.getLogger("traderassist")
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    from .ui.common import apply_light_theme
+    from .ui.common import STYLE, apply_light_theme
     apply_light_theme(app)
+
+    # something on screen at once: loading the rest takes a few seconds on a slow computer
+    splash = QLabel(f"Opening {APP_NAME}...")
+    splash.setWindowFlags(Qt.SplashScreen | Qt.FramelessWindowHint)
+    splash.setAlignment(Qt.AlignCenter)
+    splash.setStyleSheet(STYLE + "QLabel { background: #F7F7F5; border: 1px solid #D6D6D1; font-size: 16px; }")
+    splash.resize(360, 120)
+    splash.show()
+    app.processEvents()
+
+    from .ui.app_window import AppWindow, ensure_welcome
 
     def excepthook(exc_type, exc, tb):
         log.critical("Unhandled error", exc_info=(exc_type, exc, tb))
@@ -90,6 +101,7 @@ def main() -> int:
     sys.excepthook = excepthook
 
     settings = load_settings()
+    splash.close()
     if not ensure_welcome(settings):
         return 0
 

@@ -20,10 +20,11 @@ class MT5Page(QWidget):
         self.lay.setContentsMargins(0, 0, 0, 0)
         self.intro, lay = page_widget()
         self.lay.addWidget(self.intro)
-        lay.addLayout(heading_row("Trade with MetaTrader 5 (optional, advanced)"))
-        f, cl = card_frame()
+        lay.addLayout(heading_row("Trade with MetaTrader 5"))
+        f, cl = card_frame(gap=12)
+        f.setMaximumWidth(920)
         cl.addWidget(label(
-            "<b>You do not need this page.</b> Everything else in the app works without it: you can read the "
+            "<b>This page is optional. You do not need it.</b> Everything else in the app works without it: you can read the "
             "instructions on <b>What to do today</b> and place the trades yourself in the HFM app on your phone or "
             "computer."))
         cl.addWidget(label(
