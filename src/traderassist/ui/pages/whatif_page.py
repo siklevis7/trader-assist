@@ -15,7 +15,7 @@ from ...daily import engine
 from ...daily.markets import BY_TICKER
 from ...daily.strategies import STRATEGIES
 from ...daily.whatif import WhatIf, combine
-from ..common import (ACCENT, CARD, GREEN, INK2, MUTED, RED, RULE, MarketPicker, button, card_frame, cell,
+from ..common import (ACCENT, C, CARD, field_block, flow_widget, GREEN, INK2, MUTED, RED, RULE, MarketPicker, button, card_frame, cell,
                       color_for, fast_table, fill_table, heading_row, label, mono_font, money, page_widget)
 from ..procpool import ProcJob
 
@@ -92,9 +92,6 @@ class WhatIfPage(QScrollArea):
         # --- the form
         p = state.prefs
         f, cl = card_frame(gap=16)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(24)
-        grid.setVerticalSpacing(6)
         self.date = QDateEdit()
         self.date.setCalendarPopup(True)
         self.date.setDisplayFormat("dd MMM yyyy")
@@ -117,15 +114,9 @@ class WhatIfPage(QScrollArea):
                   ("With this much money", self.money, "Any amount"),
                   ("Share of my money in each trade", self.share, "100% = all of it, no borrowing"),
                   ("Market", self.picker, "Type to search")]
-        for c, (title, wdg, hint) in enumerate(fields):
-            t = QLabel(title)
-            t.setObjectName("figLabel")
-            grid.addWidget(t, 0, c)
-            wdg.setMinimumWidth(200 if c < 3 else 340)
-            grid.addWidget(wdg, 1, c)
-            grid.addWidget(label(hint, "muted", wrap=False), 2, c)
-        grid.setColumnStretch(3, 1)
-        cl.addLayout(grid)
+        widths = [210, 210, 230, 340]
+        cl.addWidget(flow_widget([field_block(t, wdg, hint, widths[c]) for c, (t, wdg, hint) in enumerate(fields)],
+                                 20, 16))                # the boxes wrap onto more lines on a narrow screen
         row = QHBoxLayout()
         row.setSpacing(12)
         self.btn = button("Calculate", "bigButton")
@@ -154,15 +145,12 @@ class WhatIfPage(QScrollArea):
         rl.setSpacing(20)
         self.result_title = label("", "h2")
         rl.addWidget(self.result_title)
-        figs = QHBoxLayout()
-        figs.setSpacing(48)
         a, self.f_best, self.f_best_sub = figure("Best strategy")
         b, self.f_hold, self.f_hold_sub = figure("Just buying and holding")
         c, self.f_beat, self.f_beat_sub = figure("Strategies that beat buying and holding")
         for x in (a, b, c):
-            figs.addWidget(x)
-        figs.addStretch()
-        rl.addLayout(figs)
+            x.setFixedWidth(250)
+        rl.addWidget(flow_widget([a, b, c], 32, 16))
         self.late = label("", "muted")
         rl.addWidget(self.late)
 
@@ -336,7 +324,7 @@ class WhatIfPage(QScrollArea):
         self.chart_title.setText(f"Your money day by day: {name}")
         self.chart_sub.setText(
             f"<span style='color:{ACCENT}'>\u2014 {name}</span>&nbsp;&nbsp;&nbsp;"
-            f"<span style='color:#9A9A94'>\u2014 Just buying and holding</span>" if hold else
+            f"<span style='color:{C["CHART_HOLD"]}'>\u2014 Just buying and holding</span>" if hold else
             f"<span style='color:{ACCENT}'>\u2014 {name}</span>")
         x = QDateTimeAxis()
         x.setFormat("MMM yyyy")
@@ -345,7 +333,7 @@ class WhatIfPage(QScrollArea):
         for ax in (x, y):
             ax.setLabelsFont(mono_font(11))
             ax.setLabelsColor(QColor(MUTED))
-            ax.setGridLineColor(QColor("#EEEEEB"))
+            ax.setGridLineColor(QColor(C["CHART_GRID"]))
             ax.setLinePen(QPen(QColor(RULE)))
         y.setTickCount(6)
         self.chart.addAxis(x, Qt.AlignBottom)
@@ -364,7 +352,7 @@ class WhatIfPage(QScrollArea):
 
         if hold is not None and not hold.curve.empty:
             ser, c = series(hold.curve)
-            pen = QPen(QColor("#A3A39D"))
+            pen = QPen(QColor(C["CHART_HOLD"]))
             pen.setWidthF(1.5)
             ser.setPen(pen)
             self.chart.addSeries(ser)

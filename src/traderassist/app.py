@@ -80,14 +80,14 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    from .ui.common import STYLE, apply_light_theme
-    apply_light_theme(app)
+    from .ui.common import PAGE, RULE2, STYLE, apply_theme
+    apply_theme(app)
 
     # something on screen at once: loading the rest takes a few seconds on a slow computer
     splash = QLabel(f"Opening {APP_NAME}...")
     splash.setWindowFlags(Qt.SplashScreen | Qt.FramelessWindowHint)
     splash.setAlignment(Qt.AlignCenter)
-    splash.setStyleSheet(STYLE + "QLabel { background: #F7F7F5; border: 1px solid #D6D6D1; font-size: 16px; }")
+    splash.setStyleSheet(STYLE + f"QLabel {{ background: {PAGE}; border: 1px solid {RULE2}; font-size: 16px; }}")
     splash.resize(360, 120)
     splash.show()
     app.processEvents()

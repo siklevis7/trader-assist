@@ -18,6 +18,7 @@ from .. import APP_NAME, __version__
 from ..config import DEFAULT_MARKETS, Settings, app_dir, save_settings
 from ..stats import fmt_pf
 from ..updater import check_for_update
+from .common import ACCENT_FILL, AMBER, C, CARD, GREEN, RED, RULE
 from .dialogs import LiveUnlockDialog, confirm_live_order
 from .worker import BacktestJob, Worker
 
@@ -26,19 +27,18 @@ log = logging.getLogger(__name__)
 STRATEGY_NAMES = {"h1_trend_breakout": "H1 trend breakout", "trend_pullback": "Trend pullback", "opening_range_breakout": "Opening-range breakout",
                   "level_sweep_reversal": "Liquidity sweep reversal", "squeeze_breakout": "Squeeze breakout"}
 
-STYLE = """
-QMainWindow, QWidget { font-family: "Segoe UI"; font-size: 10pt; }
-#badge { border-radius: 6px; padding: 4px 12px; font-weight: bold; color: white; }
-#card { border: 1px solid #c9d1dc; border-radius: 8px; background: palette(base); }
-#cardTitle { font-size: 12pt; font-weight: bold; }
-#buy { color: #1B7F3B; } #sell { color: #B3261E; }
-#warn { color: #9A6700; } #block { color: #B3261E; }
-QPushButton#place { background: #1F6FEB; color: white; padding: 6px 16px; border-radius: 5px; font-weight: bold; }
-QPushButton#place:disabled { background: #9db7e0; }
-QPushButton#skip { padding: 6px 14px; }
+STYLE = f"""
+#badge {{ border-radius: 6px; padding: 4px 12px; font-weight: 500; color: white; }}
+#card {{ border: 1px solid {RULE}; border-radius: 12px; background: {CARD}; }}
+#cardTitle {{ font-size: 17px; font-weight: 500; }}
+#buy {{ color: {GREEN}; }} #sell {{ color: {RED}; }}
+#warn {{ color: {AMBER}; }} #block {{ color: {RED}; }}
+QPushButton#place {{ background: {ACCENT_FILL}; color: white; padding: 6px 16px; border-radius: 8px; font-weight: 500; }}
+QPushButton#place:disabled {{ background: {C["FILL_DISABLED"]}; }}
+QPushButton#skip {{ padding: 6px 14px; }}
 """
 
-BADGE_COLORS = {"PAPER": "#6E40C9", "DEMO": "#1F6FEB", "LIVE": "#B3261E", "OFFLINE": "#6B7280"}
+BADGE_COLORS = {"PAPER": "#6E40C9", "DEMO": "#13796F", "LIVE": "#B42318", "OFFLINE": "#6B7280"}
 
 
 def _fmt(v, digits=5):
@@ -59,7 +59,7 @@ class SignalCard(QFrame):
                        f"  —  score {sig['score']:.0f}{prob}")
         title.setObjectName("cardTitle")
         title.setProperty("class", "buy" if d == "BUY" else "sell")
-        title.setStyleSheet(f"color: {'#1B7F3B' if d == 'BUY' else '#B3261E'};")
+        title.setStyleSheet(f"color: {GREEN if d == 'BUY' else RED};")
         lay.addWidget(title)
 
         grid = QGridLayout()

@@ -8,7 +8,7 @@ import pandas as pd
 from PySide6.QtCore import QObject, Signal
 
 from ..daily import data, engine
-from .common import Job, Prefs
+from .common import MUTED, Job, Prefs
 
 log = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ class AppState(QObject):
         ts = datetime.fromisoformat(st["updated"]).astimezone()
         nd = self.newest_day()
         day = f"Prices up to {nd:%a %d %b}" if nd is not None else "Prices downloaded"
-        return f"{day}<br><span style='color:#6B6B6B'>checked {self._ago(ts)}</span>"
+        return f"{day}<br><span style='color:{MUTED}'>checked {self._ago(ts)}</span>"
 
     @staticmethod
     def _ago(ts) -> str:

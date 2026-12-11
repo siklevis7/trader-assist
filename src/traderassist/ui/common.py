@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QThread, Qt, Signal
+from PySide6.QtCore import QObject, QPoint, QRect, QSize, QThread, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QFrame, QHBoxLayout, QHeaderView, QLabel,
+                               QLayout,
                                QMessageBox, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QTextBrowser,
                                QToolButton, QVBoxLayout, QWidget)
 
@@ -23,18 +25,59 @@ from ..daily.markets import MARKETS, POPULAR, Market
 log = logging.getLogger(__name__)
 
 # ----------------------------------------------------------------------------- palette
-INK = "#171717"          # primary text
-INK2 = "#525252"         # secondary text
-MUTED = "#6B6B6B"        # meta, captions
-PAGE = "#F7F7F5"         # page background (paper)
-CARD = "#FFFFFF"
-RAISED = "#EFEFEC"       # sidebar, inputs' hover, quiet boxes
-RULE = "#E4E4E0"         # hairlines
-RULE2 = "#D6D6D1"        # control borders
-ACCENT = "#0F6B63"       # deep teal: selection + main button
-ACCENT_DARK = "#0B524C"
-ACCENT_SOFT = "#E3EFED"
-GREEN, RED, AMBER = "#157F3D", "#B42318", "#8A4B0F"
+# Two looks with the same roles: light (paper and ink) and dark (graphite). The look is chosen when the app
+# starts: the user's choice in the menu, or else the same as Windows.
+LIGHT = dict(
+    INK="#171717", INK2="#525252", MUTED="#6B6B6B", PAGE="#F7F7F5", CARD="#FFFFFF", RAISED="#EFEFEC",
+    RULE="#E4E4E0", RULE2="#D6D6D1", ACCENT="#0F6B63", ACCENT_FILL="#0F6B63", ACCENT_DARK="#0B524C",
+    ACCENT_SOFT="#E3EFED", GREEN="#157F3D", RED="#B42318", AMBER="#8A4B0F", ON_INK="#FFFFFF", ON_COLOR="#FFFFFF",
+    SIDE_HOVER="#E6E6E2", ROW_RULE="#EFEFEC", NAV_HOVER="#FCFCFB", WARN_BG="#F8F0E3", WARN_INK="#5C3A10",
+    FILL_DISABLED="#9DBDB8", TEXT_DISABLED="#A3A3A3", PLACEHOLDER="#8F8F8A", SCROLL="#B4B4AE",
+    SCROLL_HOVER="#8A8A84", BODY="#2E2E2E", CHART_GRID="#EEEEEB", CHART_HOLD="#A3A39D", BAR_QUIET="#C8C8C2",
+    ALT_BASE="#FAFAF8",
+)
+DARK_COLORS = dict(
+    INK="#E8E8E6", INK2="#B8B8B4", MUTED="#8F8F8B", PAGE="#141414", CARD="#202020", RAISED="#1A1A1A",
+    RULE="#2E2E2E", RULE2="#424242", ACCENT="#5CC2B4", ACCENT_FILL="#13796F", ACCENT_DARK="#0F655D",
+    ACCENT_SOFT="#1D3B37", GREEN="#4CC27A", RED="#F2766B", AMBER="#E3A857", ON_INK="#141414", ON_COLOR="#101010",
+    SIDE_HOVER="#262626", ROW_RULE="#292929", NAV_HOVER="#262626", WARN_BG="#2A2318", WARN_INK="#EBCB98",
+    FILL_DISABLED="#2C4A46", TEXT_DISABLED="#666666", PLACEHOLDER="#7C7C78", SCROLL="#505050",
+    SCROLL_HOVER="#727272", BODY="#D9D9D6", CHART_GRID="#2B2B2B", CHART_HOLD="#7E7E79", BAR_QUIET="#4A4A47",
+    ALT_BASE="#1D1D1D",
+)
+
+
+def windows_uses_dark() -> bool:
+    """True when Windows is set to dark mode for apps."""
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                             r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
+    except Exception:
+        return False
+
+
+def theme_choice() -> str:
+    """'system' (same as Windows), 'light' or 'dark', from the saved preferences."""
+    env = os.environ.get("TRADERASSIST_THEME")
+    if env in ("system", "light", "dark"):
+        return env
+    try:
+        v = json.loads((app_dir() / "app_prefs.json").read_text(encoding="utf-8")).get("theme", "system")
+        return v if v in ("system", "light", "dark") else "system"
+    except Exception:
+        return "system"
+
+
+THEME = theme_choice()
+DARK = THEME == "dark" or (THEME == "system" and windows_uses_dark())
+C = DARK_COLORS if DARK else LIGHT
+INK, INK2, MUTED, PAGE, CARD, RAISED = C["INK"], C["INK2"], C["MUTED"], C["PAGE"], C["CARD"], C["RAISED"]
+RULE, RULE2 = C["RULE"], C["RULE2"]
+ACCENT, ACCENT_FILL, ACCENT_DARK, ACCENT_SOFT = C["ACCENT"], C["ACCENT_FILL"], C["ACCENT_DARK"], C["ACCENT_SOFT"]
+GREEN, RED, AMBER = C["GREEN"], C["RED"], C["AMBER"]
+ON_INK, ON_COLOR = C["ON_INK"], C["ON_COLOR"]
 GREY = MUTED
 BLUE = ACCENT            # kept for older imports
 TONE_COLORS = {"buy": GREEN, "sell": RED, "close": INK, "hold": INK2, "wait": MUTED}
@@ -54,10 +97,15 @@ QToolTip {{ font-size: 13px; color: {INK}; background: {CARD}; border: 1px solid
 #navSection {{ font-size: 12px; color: {MUTED}; padding: 0 12px; }}
 #sidebar QPushButton {{ color: {INK2}; background: transparent; border: 1px solid transparent; text-align: left;
     padding: 0 12px; min-height: 36px; max-height: 36px; border-radius: 8px; }}
-#sidebar QPushButton:hover {{ background: #E6E6E2; color: {INK}; }}
+#sidebar QPushButton:hover {{ background: {C["SIDE_HOVER"]}; color: {INK}; }}
 #sidebar QPushButton:checked {{ background: {CARD}; color: {ACCENT}; border: 1px solid {RULE}; font-weight: 500; }}
 #sideStatus {{ font-size: 12px; color: {INK2}; padding: 0 12px; }}
 #sideNote {{ font-size: 12px; color: {MUTED}; padding: 0 12px; }}
+#sideScroll {{ background: {RAISED}; border: none; border-right: 1px solid {RULE}; }}
+#sidebar {{ border-right: none; }}
+#themeLink {{ background: transparent; border: none; color: {INK2}; padding: 0 12px; text-align: left; font-size: 12px;
+    min-height: 24px; }}
+#themeLink:hover {{ color: {ACCENT}; text-decoration: underline; }}
 #backLink {{ background: transparent; border: none; color: {INK2}; padding: 0; text-align: left; font-size: 13px; }}
 #backLink:hover {{ color: {ACCENT}; }}
 
@@ -75,29 +123,29 @@ QToolTip {{ font-size: 13px; color: {INK}; background: {CARD}; border: 1px solid
 /* surfaces */
 #card {{ background: {CARD}; border: 1px solid {RULE}; border-radius: 12px; }}
 #note {{ background: {RAISED}; border-radius: 8px; padding: 12px 16px; color: {INK2}; }}
-#warn {{ background: #F8F0E3; border-radius: 8px; padding: 12px 16px; color: #5C3A10; }}
+#warn {{ background: {C["WARN_BG"]}; border-radius: 8px; padding: 12px 16px; color: {C["WARN_INK"]}; }}
 #rule {{ background: {RULE}; max-height: 1px; min-height: 1px; border: none; }}
 
 /* buttons */
 QPushButton {{ font-size: 14px; }}
-#bigButton {{ background: {ACCENT}; color: white; font-weight: 500; padding: 0 20px; min-height: 40px;
+#bigButton {{ background: {ACCENT_FILL}; color: white; font-weight: 500; padding: 0 20px; min-height: 40px;
     border-radius: 8px; border: none; }}
 #bigButton:hover {{ background: {ACCENT_DARK}; }}
-#bigButton:disabled {{ background: #9DBDB8; }}
+#bigButton:disabled {{ background: {C["FILL_DISABLED"]}; color: {C["TEXT_DISABLED"]}; }}
 #plainButton {{ background: {CARD}; border: 1px solid {RULE2}; padding: 0 16px; min-height: 36px; border-radius: 8px;
     color: {INK}; }}
 #plainButton:hover {{ background: {RAISED}; }}
-#plainButton:disabled {{ color: #A3A3A3; }}
+#plainButton:disabled {{ color: {C["TEXT_DISABLED"]}; }}
 #linkButton {{ background: transparent; border: none; color: {ACCENT}; padding: 0; font-size: 13px; text-align: left; }}
-#linkButton:hover {{ color: {ACCENT_DARK}; text-decoration: underline; }}
+#linkButton:hover {{ color: {ACCENT}; text-decoration: underline; }}
 #segment {{ background: {CARD}; border: 1px solid {RULE2}; padding: 0 16px; min-height: 34px; color: {INK2}; }}
-#segment:checked {{ background: {INK}; color: white; border-color: {INK}; }}
+#segment:checked {{ background: {INK}; color: {ON_INK}; border-color: {INK}; }}
 #segment:hover:!checked {{ background: {RAISED}; }}
 #help {{ background: transparent; border: 1px solid {RULE2}; border-radius: 10px; color: {MUTED}; font-size: 12px;
     min-width: 20px; max-width: 20px; min-height: 20px; max-height: 20px; }}
 #help:hover {{ border-color: {ACCENT}; color: {ACCENT}; }}
 #navRow {{ background: {CARD}; border: 1px solid {RULE}; border-radius: 8px; text-align: left; padding: 12px 16px; }}
-#navRow:hover {{ border-color: {RULE2}; background: #FCFCFB; }}
+#navRow:hover {{ border-color: {RULE2}; background: {C["NAV_HOVER"]}; }}
 
 /* inputs */
 QComboBox, QDateEdit, QDoubleSpinBox, QSpinBox, QLineEdit {{ padding: 0 10px; border: 1px solid {RULE2};
@@ -113,7 +161,7 @@ QCheckBox {{ spacing: 8px; color: {INK2}; }}
 /* tables and lists */
 QTableWidget, QTableView {{ background: {CARD}; border: 1px solid {RULE}; border-radius: 12px; gridline-color: {RULE};
     selection-background-color: {ACCENT_SOFT}; selection-color: {INK}; outline: none; }}
-QTableWidget::item, QTableView::item {{ padding: 0 8px; border-bottom: 1px solid #EFEFEC; }}
+QTableWidget::item, QTableView::item {{ padding: 0 8px; border-bottom: 1px solid {C["ROW_RULE"]}; }}
 QTableWidget::item:selected {{ background: {ACCENT_SOFT}; color: {INK}; }}
 QHeaderView {{ background: transparent; }}
 QHeaderView::section {{ background: {CARD}; color: {MUTED}; padding: 0 8px; min-height: 36px; border: none;
@@ -125,14 +173,15 @@ QListWidget::item:selected {{ background: {ACCENT_SOFT}; color: {INK}; }}
 QTextBrowser {{ background: {CARD}; border: 1px solid {RULE}; border-radius: 12px; padding: 8px 12px; }}
 
 /* progress + scrolling */
-QProgressBar {{ border: none; border-radius: 3px; background: #E4E4E0; max-height: 6px; min-height: 6px; }}
+QProgressBar {{ border: none; border-radius: 3px; background: {RULE}; max-height: 6px; min-height: 6px; }}
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
 QScrollArea {{ border: none; background: transparent; }}
-QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: #CFCFCA; border-radius: 4px; min-height: 32px; }}
-QScrollBar::handle:vertical:hover {{ background: #B5B5AF; }}
-QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px; }}
-QScrollBar::handle:horizontal {{ background: #CFCFCA; border-radius: 4px; min-width: 32px; }}
+QScrollBar:vertical {{ background: {RAISED}; width: 14px; margin: 0; border-left: 1px solid {RULE}; }}
+QScrollBar::handle:vertical {{ background: {C["SCROLL"]}; border-radius: 4px; min-height: 40px; margin: 2px 3px; }}
+QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {{ background: {C["SCROLL_HOVER"]}; }}
+QScrollBar:horizontal {{ background: {RAISED}; height: 14px; margin: 0; border-top: 1px solid {RULE}; }}
+QScrollBar::handle:horizontal {{ background: {C["SCROLL"]}; border-radius: 4px; min-width: 40px; margin: 3px 2px; }}
+QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed {{ background: {C["SCROLL_HOVER"]}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QStatusBar {{ background: {PAGE}; }}
@@ -144,7 +193,7 @@ body {{ font-family: "{SANS}"; font-size: 14px; color: {INK}; line-height: 150%;
 h1 {{ font-size: 26px; font-weight: 500; margin: 4px 0 12px 0; }}
 h2 {{ font-size: 19px; font-weight: 500; margin: 24px 0 8px 0; }}
 h3 {{ font-size: 15px; font-weight: 500; margin: 20px 0 6px 0; }}
-p, li, dd {{ color: #2E2E2E; }}
+p, li, dd {{ color: {C["BODY"]}; }}
 dt {{ font-weight: 600; margin-top: 10px; }}
 dd {{ margin-left: 0; margin-bottom: 6px; }}
 a {{ color: {ACCENT}; text-decoration: none; }}
@@ -173,8 +222,8 @@ def load_fonts() -> bool:
     return ok > 0
 
 
-def apply_light_theme(app) -> None:
-    """Always use the light look, even when Windows is set to dark mode (keeps every page readable)."""
+def apply_theme(app) -> None:
+    """Applies the chosen look (light or dark) and the app's font to the whole app."""
     from PySide6.QtGui import QColor, QPalette
     app.setStyle("Fusion")
     if load_fonts():
@@ -183,14 +232,20 @@ def apply_light_theme(app) -> None:
         app.setFont(f)
     pal = QPalette()
     for role, col in ((QPalette.Window, PAGE), (QPalette.WindowText, INK), (QPalette.Base, CARD),
-                      (QPalette.AlternateBase, "#FAFAF8"), (QPalette.Text, INK), (QPalette.Button, CARD),
+                      (QPalette.AlternateBase, C["ALT_BASE"]), (QPalette.Text, INK), (QPalette.Button, CARD),
                       (QPalette.ButtonText, INK), (QPalette.ToolTipBase, CARD), (QPalette.ToolTipText, INK),
-                      (QPalette.Highlight, ACCENT), (QPalette.HighlightedText, "#FFFFFF"),
-                      (QPalette.PlaceholderText, "#8F8F8A"), (QPalette.Link, ACCENT)):
+                      (QPalette.Highlight, ACCENT_FILL), (QPalette.HighlightedText, "#FFFFFF"),
+                      (QPalette.PlaceholderText, C["PLACEHOLDER"]), (QPalette.Link, ACCENT),
+                      (QPalette.BrightText, RED), (QPalette.Light, CARD), (QPalette.Midlight, RAISED),
+                      (QPalette.Mid, RULE2), (QPalette.Dark, RULE2), (QPalette.Shadow, "#000000")):
         pal.setColor(role, QColor(col))
-    pal.setColor(QPalette.Disabled, QPalette.Text, QColor("#A3A3A3"))
-    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#A3A3A3"))
+    for role in (QPalette.Text, QPalette.ButtonText, QPalette.WindowText):
+        pal.setColor(QPalette.Disabled, role, QColor(C["TEXT_DISABLED"]))
     app.setPalette(pal)
+    app.setStyleSheet(STYLE)
+
+
+apply_light_theme = apply_theme      # older name
 
 
 def mono_font(px: int = 14, weight: int = 400) -> QFont:
@@ -506,7 +561,7 @@ def page_widget() -> tuple[QWidget, QVBoxLayout]:
     w = QWidget()
     w.setObjectName("page")
     lay = QVBoxLayout(w)
-    lay.setContentsMargins(40, 32, 40, 40)
+    lay.setContentsMargins(32, 24, 32, 32)
     lay.setSpacing(16)
     return w, lay
 
@@ -514,3 +569,118 @@ def page_widget() -> tuple[QWidget, QVBoxLayout]:
 def market_of(ticker: str) -> Market | None:
     from ..daily.markets import BY_TICKER
     return BY_TICKER.get(ticker)
+
+
+class FlowLayout(QLayout):
+    """Lays items out in a row and wraps them onto the next line when the window is narrow
+    (so nothing is ever cut off or needs sideways scrolling)."""
+
+    def __init__(self, parent=None, hspacing: int = 24, vspacing: int = 12):
+        super().__init__(parent)
+        self._items = []
+        self._h, self._v = hspacing, vspacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, i):
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientations(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._do_layout(QRect(0, 0, width, 0), True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._do_layout(rect, False)
+
+    def sizeHint(self):
+        w = h = 0
+        for it in self._items:
+            s = it.sizeHint()
+            w += s.width() + self._h
+            h = max(h, s.height())
+        m = self.contentsMargins()
+        return QSize(w + m.left() + m.right(), h + m.top() + m.bottom())
+
+    def minimumSize(self):
+        size = QSize()
+        for it in self._items:
+            size = size.expandedTo(it.minimumSize())
+        m = self.contentsMargins()
+        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    def _do_layout(self, rect, test_only):
+        m = self.contentsMargins()
+        r = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        x, y, line_h = r.x(), r.y(), 0
+        for it in self._items:
+            if it.isEmpty():
+                continue
+            s = it.sizeHint()
+            if it.widget() is not None and it.widget().hasHeightForWidth():
+                s = QSize(min(s.width(), r.width()), it.widget().heightForWidth(min(s.width(), r.width())))
+            if x + s.width() > r.right() + 1 and line_h > 0:
+                x, y, line_h = r.x(), y + line_h + self._v, 0
+            if not test_only:
+                it.setGeometry(QRect(QPoint(x, y), s))
+            x += s.width() + self._h
+            line_h = max(line_h, s.height())
+        return y + line_h - rect.y() + m.bottom()
+
+
+def flow_widget(widgets, hspacing: int = 24, vspacing: int = 12) -> QWidget:
+    w = QWidget()
+    fl = FlowLayout(w, hspacing, vspacing)
+    for x in widgets:
+        fl.addWidget(x)
+    return w
+
+
+def field_block(title: str, widget: QWidget, hint: str = "", width: int = 220) -> QWidget:
+    """A form field: a small title above the box, an optional hint below; a fixed width so rows can wrap."""
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(4)
+    t = QLabel(title)
+    t.setObjectName("figLabel")
+    lay.addWidget(t)
+    widget.setMinimumWidth(0)
+    lay.addWidget(widget)
+    if hint:
+        h = QLabel(hint)
+        h.setObjectName("muted")
+        lay.addWidget(h)
+    w.setFixedWidth(width)
+    return w
+
+
+def figure_block(title: str, value: str, color: str | None = None) -> QWidget:
+    """A label above a monospaced figure (price, stop loss...), as on an order slip."""
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(2)
+    t = QLabel(title)
+    t.setObjectName("figLabel")
+    v = QLabel(value)
+    v.setObjectName("fig")
+    v.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    if color:
+        v.setStyleSheet(f"color: {color};")
+    lay.addWidget(t)
+    lay.addWidget(v)
+    return w

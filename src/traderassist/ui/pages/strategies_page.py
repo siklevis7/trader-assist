@@ -24,7 +24,7 @@ class StrategiesPage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(16)
         self.list = QListWidget()
-        self.list.setFixedWidth(340)
+        self.list.setFixedWidth(260)
         for s in STRATEGIES:
             it = QListWidgetItem(s.name)
             it.setData(256, s.key)

@@ -9,8 +9,9 @@ from ...daily import engine
 from ...daily.instructions import Card
 from ...daily.markets import BY_TICKER
 from ...daily.strategies import STRATEGIES
-from ..common import (GREEN, INK, INK2, MUTED, RAISED, RED, RULE2, MarketPicker, button, card_frame, heading_row,
-                      help_button, label, mono_font, page_widget, rule)
+from ..common import (GREEN, INK, INK2, MUTED, ON_COLOR, ON_INK, RAISED, RED, RULE2, MarketPicker, button,
+                      card_frame, field_block, figure_block, flow_widget, heading_row, help_button, label, mono_font,
+                      page_widget, rule)
 from ..procpool import ProcJob
 
 ACTIONS_HELP = """
@@ -34,11 +35,11 @@ both means two trades. Most people pick one strategy and stick with it.</p>
 """
 
 STAMP_STYLE = {
-    "CLOSE + BUY": (GREEN, "white", GREEN),
-    "CLOSE + SELL": (RED, "white", RED),
-    "BUY": (GREEN, "white", GREEN),
-    "SELL": (RED, "white", RED),
-    "CLOSE": (INK, "white", INK),
+    "CLOSE + BUY": (GREEN, ON_COLOR, GREEN),
+    "CLOSE + SELL": (RED, ON_COLOR, RED),
+    "BUY": (GREEN, ON_COLOR, GREEN),
+    "SELL": (RED, ON_COLOR, RED),
+    "CLOSE": (INK, ON_INK, INK),
     "KEEP": (RAISED, INK, RULE2),
     "NOTHING TO DO": ("transparent", MUTED, RULE2),
 }
@@ -70,30 +71,21 @@ class OrderSlip(QFrame):
         name = QLabel(c.market if show_market else c.strategy)
         name.setObjectName("h3")
         top.addWidget(name, 0, Qt.AlignVCenter)
-        other = QLabel(c.strategy if show_market else "")
-        other.setObjectName("muted")
+        other = label(c.strategy if show_market else "", "muted")
         top.addWidget(other, 1, Qt.AlignVCenter)
         top.addWidget(help_button("How to read this slip", ACTIONS_HELP), 0, Qt.AlignVCenter)
         lay.addLayout(top)
         lay.addWidget(label(c.headline or c.title))
 
         if c.figures:
-            grid = QGridLayout()
-            grid.setHorizontalSpacing(40)
-            grid.setVerticalSpacing(2)
-            for i, (k, v) in enumerate(c.figures):
-                kl = QLabel(k)
-                kl.setObjectName("figLabel")
-                grid.addWidget(kl, 0, i)
-                vl = QLabel(v)
-                vl.setObjectName("fig")
-                vl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            blocks = []
+            for k, v in c.figures:
+                col = None
                 if k == "Result so far":
-                    vl.setStyleSheet(f"color: {GREEN if v.startswith('+') else RED if v.startswith('-') else INK};")
-                grid.addWidget(vl, 1, i)
-            grid.setColumnStretch(len(c.figures), 1)
+                    col = GREEN if v.startswith("+") else RED if v.startswith("-") else INK
+                blocks.append(figure_block(k, v, col))
             lay.addSpacing(4)
-            lay.addLayout(grid)
+            lay.addWidget(flow_widget(blocks, 40, 12))          # wraps onto two lines on a narrow screen
             lay.addSpacing(4)
         if c.note:
             lay.addWidget(label(c.note, "muted"))
@@ -105,19 +97,13 @@ class OrderSlip(QFrame):
                       for i, s in enumerate(c.steps, 1)]
         for st in self.steps:
             lay.addWidget(st)
-        row = QHBoxLayout()
-        row.setSpacing(24)
-        self.toggle = button("", "linkButton")
+        self.toggle = button("Show the step-by-step explanation", "linkButton")
         self.toggle.clicked.connect(self.flip)
-        row.addWidget(self.toggle)
         b = button("About this strategy", "linkButton")
         b.clicked.connect(lambda: state.go.emit("strategies", c.strategy_key))
-        row.addWidget(b)
         b2 = button("How has it done? See past results", "linkButton")
         b2.clicked.connect(lambda: state.go.emit("whatif", {"ticker": c.ticker, "strategy": c.strategy_key}))
-        row.addWidget(b2)
-        row.addStretch()
-        lay.addLayout(row)
+        lay.addWidget(flow_widget([self.toggle, b, b2], 24, 6))
         self.set_open(c.actionable)
 
     def set_open(self, on: bool):
@@ -125,6 +111,7 @@ class OrderSlip(QFrame):
         for st in self.steps:
             st.setVisible(on)
         self.toggle.setText("Hide the step-by-step explanation" if on else "Show the step-by-step explanation")
+        self.toggle.adjustSize()
 
     def flip(self):
         self.set_open(not self.open)
@@ -135,14 +122,12 @@ class QuietRow(QFrame):
 
     def __init__(self, c: Card, show_market: bool):
         super().__init__()
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(4, 0, 4, 0)
-        lay.setSpacing(16)
-        n = QLabel(c.market if show_market else c.strategy)
-        n.setMinimumWidth(320)
-        n.setMinimumHeight(32)
-        lay.addWidget(n)
-        lay.addWidget(label(c.strategy if show_market else (c.note or "No trade today"), "muted", wrap=False), 1)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(4, 4, 4, 4)
+        lay.setSpacing(0)
+        what = c.strategy if show_market else (c.note or "No trade today")
+        lay.addWidget(label(f"{c.market if show_market else c.strategy}"
+                            f"<span style='color:{MUTED}'>&nbsp;&nbsp;\u00b7&nbsp;&nbsp;{what}</span>"))
 
 
 class TodayPage(QScrollArea):
@@ -159,23 +144,14 @@ class TodayPage(QScrollArea):
         intro.setMaximumWidth(860)
         lay.addWidget(intro)
 
-        row = QHBoxLayout()
-        row.setSpacing(12)
-        row.addWidget(QLabel("Market"))
         self.picker = MarketPicker(state.prefs)
-        self.picker.setMinimumWidth(380)
-        row.addWidget(self.picker)
-        row.addSpacing(16)
-        row.addWidget(QLabel("Strategy"))
         self.strat = QComboBox()
         self.strat.addItem("All strategies", "")
         for s in STRATEGIES:
             if not s.benchmark:
                 self.strat.addItem(s.name, s.key)
-        self.strat.setMinimumWidth(280)
-        row.addWidget(self.strat)
-        row.addStretch()
-        lay.addLayout(row)
+        lay.addWidget(flow_widget([field_block("Market", self.picker, width=360),
+                                   field_block("Strategy", self.strat, width=280)], 16, 12))
 
         self.summary = label("", "secondary")
         lay.addWidget(self.summary)

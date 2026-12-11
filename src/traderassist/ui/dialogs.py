@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QLabel, QLi
                                QMessageBox, QTextBrowser, QVBoxLayout)
 
 from ..stats import fmt_pf
+from .common import RED
 
 DISCLAIMER = """
 <h2>Before you use TraderAssist</h2>
@@ -64,11 +65,11 @@ class LiveUnlockDialog(QDialog):
         demo_n = (demo_perf or {}).get("trades", 0) + (paper_perf or {}).get("trades", 0)
         warn = ""
         if demo_n < 50:
-            warn = (f"<p style='color:#B3261E'><b>You have only {demo_n} practice trades.</b> "
+            warn = (f"<p style='color:{RED}'><b>You have only {demo_n} practice trades.</b> "
                     "We recommend at least 50 trades over 4+ weeks with a profit factor above 1.3 "
                     "and drawdown under 10% before using real money.</p>")
         lab = QLabel(
-            "<h3 style='color:#B3261E'>You are about to trade with REAL money</h3>"
+            f"<h3 style='color:{RED}'>You are about to trade with REAL money</h3>"
             "<p>Your practice results so far:</p><ul>" + line("Demo account", demo_perf) +
             line("Paper trading", paper_perf) + "</ul>" + warn +
             "<p>In live mode TraderAssist uses the lower live risk setting and asks you to confirm "

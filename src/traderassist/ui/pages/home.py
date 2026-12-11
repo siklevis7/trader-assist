@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QProgre
 
 from ...daily.markets import POPULAR
 from ...daily.strategies import BY_KEY
-from ..common import (ACCENT, INK2, MUTED, RULE, button, card_frame, color_for, label, mono_font, money,
+from ..common import (ACCENT, C, INK2, MUTED, RULE, button, card_frame, color_for, label, mono_font, money,
                       page_widget)
 
 
@@ -46,7 +46,7 @@ class DivergingBar(QWidget):
         super().__init__()
         self.value, self.scale, self.highlight = value, max(scale, 1e-9), highlight
         self.setFixedHeight(20)
-        self.setMinimumWidth(220)
+        self.setMinimumWidth(100)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
     def paintEvent(self, _):
@@ -58,7 +58,7 @@ class DivergingBar(QWidget):
         length = (w / 2 - 4) * min(1.0, abs(self.value) / self.scale)
         x = mid if self.value >= 0 else mid - length
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(ACCENT if self.highlight else "#C8C8C2"))
+        p.setBrush(QColor(ACCENT if self.highlight else C["BAR_QUIET"]))
         p.drawRoundedRect(QRectF(x, h / 2 - 4, max(length, 1.5), 8), 2, 2)
         p.end()
 

@@ -5,14 +5,15 @@ import logging
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
-                               QMainWindow, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout,
+                               QLabel, QMainWindow, QProgressBar, QPushButton, QScrollArea, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 from .. import APP_NAME, __version__
 from ..config import save_settings
 from . import procpool
 from .app_state import AppState
-from .common import STYLE, Job, Prefs, label, rich_browser
+from .common import DARK, RED, STYLE, Job, Prefs, label, rich_browser
 from .pages.help_page import HelpPage
 from .pages.home import HomePage
 from .pages.markets_page import MarketsPage
@@ -94,8 +95,13 @@ class AppWindow(QMainWindow):
     def __init__(self, settings):
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} {__version__}")
-        self.resize(1360, 900)
-        self.setMinimumSize(1040, 680)
+        self.setMinimumSize(720, 460)
+        scr = QApplication.primaryScreen()
+        if scr is not None:                      # fit the screen (a laptop at 125% is only about 1090 x 610)
+            av = scr.availableGeometry()
+            self.resize(min(1360, av.width() - 40), min(900, av.height() - 40))
+        else:
+            self.resize(1280, 800)
         self.setStyleSheet(STYLE)
         self.state = AppState(settings)
         self.history: list[str] = []
@@ -110,9 +116,8 @@ class AppWindow(QMainWindow):
         side = QWidget()
         side.setObjectName("sidebar")
         side.setAttribute(Qt.WA_StyledBackground, True)
-        side.setFixedWidth(256)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(12, 24, 12, 16)
+        sl.setContentsMargins(12, 20, 12, 12)
         sl.setSpacing(2)
         brand = QLabel(APP_NAME)
         brand.setObjectName("brand")
@@ -128,11 +133,11 @@ class AppWindow(QMainWindow):
         for n, (key, title, _, sec) in enumerate(PAGES, 1):
             if sec != section:
                 section = sec
-                sl.addSpacing(24)
+                sl.addSpacing(16)
                 lb = QLabel(sec)
                 lb.setObjectName("navSection")
                 sl.addWidget(lb)
-                sl.addSpacing(6)
+                sl.addSpacing(4)
             b = QPushButton(title)
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
@@ -154,11 +159,25 @@ class AppWindow(QMainWindow):
         bar_row.setContentsMargins(12, 0, 12, 0)
         bar_row.addWidget(self.side_bar)
         sl.addLayout(bar_row)
-        sl.addSpacing(16)
+        sl.addSpacing(12)
+        self.theme_btn = QPushButton("Switch to the light look" if DARK else "Switch to the dark look")
+        self.theme_btn.setObjectName("themeLink")
+        self.theme_btn.setCursor(Qt.PointingHandCursor)
+        self.theme_btn.setToolTip("Changes the colours of the whole app. TraderAssist restarts to apply it.")
+        self.theme_btn.clicked.connect(self.switch_theme)
+        sl.addWidget(self.theme_btn)
+        sl.addSpacing(8)
         note = QLabel("Not financial advice.\nPractise on a demo account first.")
         note.setObjectName("sideNote")
         sl.addWidget(note)
-        root.addWidget(side)
+        # the menu scrolls by itself if the screen is very short, so nothing in it is ever cut off
+        side_scroll = QScrollArea()
+        side_scroll.setObjectName("sideScroll")
+        side_scroll.setWidget(side)
+        side_scroll.setWidgetResizable(True)
+        side_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        side_scroll.setFixedWidth(236)
+        root.addWidget(side_scroll)
 
         # ---- content: back link + pages
         content = QWidget()
@@ -209,8 +228,9 @@ class AppWindow(QMainWindow):
         if key not in self.pages:
             cls = next(c for k, _, c, _ in PAGES if k == key)
             page = cls(self.state)
-            if isinstance(page, QScrollArea):       # pages scroll up and down only, never sideways
-                page.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            if isinstance(page, QScrollArea):       # pages fit the width; sideways only on a tiny window
+                page.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+                page.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
             self.pages[key] = page
             self.stack.addWidget(page)
         return self.pages[key]
@@ -260,10 +280,21 @@ class AppWindow(QMainWindow):
             return
         txt = self.state.short_status()
         if self.state.last_error:
-            txt = "<span style='color:#B42318'>Could not update prices.</span> " + txt
+            txt = f"<span style='color:{RED}'>Could not update prices.</span> " + txt
         self.side_status.setText(txt)
         self.side_status.setToolTip(self.state.updated_text() + ("\n" + self.state.last_error
                                                                  if self.state.last_error else ""))
+
+    def switch_theme(self):
+        """Saves the other look and restarts the app with it (every colour is set when the app starts)."""
+        import sys
+        from PySide6.QtCore import QProcess
+        self.state.prefs.set("theme", "light" if DARK else "dark")
+        if getattr(sys, "frozen", False):
+            QProcess.startDetached(sys.executable, [])
+        else:
+            QProcess.startDetached(sys.executable, ["-m", "traderassist.app"])
+        self.close()
 
     def closeEvent(self, e):
         if "mt5" in self.pages and not self.pages["mt5"].can_close():

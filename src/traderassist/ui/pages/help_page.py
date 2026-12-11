@@ -138,7 +138,7 @@ class HelpPage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(16)
         self.toc = QListWidget()
-        self.toc.setFixedWidth(320)
+        self.toc.setFixedWidth(260)
         self.toc.setWordWrap(True)
         self.toc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.toc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
