@@ -31,12 +31,16 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "..\dist\TraderAssist\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
+[InstallDelete]
+; version 0.1.0 had a second program; everything now lives in TraderAssist.exe
+Type: files; Name: "{app}\StrategyTracker.exe"
+Type: files; Name: "{group}\Strategy Tracker.lnk"
+Type: files; Name: "{autodesktop}\Strategy Tracker.lnk"
+
 [Icons]
-Name: "{group}\TraderAssist"; Filename: "{app}\TraderAssist.exe"
-Name: "{group}\Strategy Tracker"; Filename: "{app}\StrategyTracker.exe"; Comment: "Tests every strategy on 201 markets and opens a dashboard"
+Name: "{group}\TraderAssist"; Filename: "{app}\TraderAssist.exe"; Comment: "Daily trading strategy guide"
 Name: "{group}\Uninstall TraderAssist"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\TraderAssist"; Filename: "{app}\TraderAssist.exe"; Tasks: desktopicon
-Name: "{autodesktop}\Strategy Tracker"; Filename: "{app}\StrategyTracker.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\TraderAssist.exe"; Description: "Start TraderAssist"; Flags: nowait postinstall skipifsilent

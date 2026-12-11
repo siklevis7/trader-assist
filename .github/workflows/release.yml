@@ -55,14 +55,10 @@ jobs:
       - name: Build app
         working-directory: packaging
         run: pyinstaller TraderAssist.spec --noconfirm --distpath ../dist --workpath ../build
-      - name: Self-test the built app (bundled libraries load, strategies run)
+      - name: Self-test the built app (libraries load, daily engine runs, helper processes start)
         run: |
           $p = Start-Process dist\TraderAssist\TraderAssist.exe -ArgumentList "--selftest" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Self-test failed with exit code $($p.ExitCode)" }
-      - name: Self-test the Strategy Tracker (data libraries load, worker processes start)
-        run: |
-          $p = Start-Process dist\TraderAssist\StrategyTracker.exe -ArgumentList "--selftest" -Wait -PassThru -NoNewWindow
-          if ($p.ExitCode -ne 0) { throw "Tracker self-test failed with exit code $($p.ExitCode)" }
       - name: Build installer
         run: |
           choco install innosetup --no-progress -y
